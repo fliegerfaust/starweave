@@ -1,0 +1,11 @@
+{
+  "name": "starweave-studio",
+  "displayName": "Starweave Studio",
+  "version": "1.0.0",
+  "description": "Студийные персоны (геймдизайнер, баланс, UX, архитектор, QA), скиллы (patch-notes, balance-check) и рабочие правила разработки Starweave.",
+  "suggestedPrompts": [
+    "Разбери новую механику глазами game-designer перед витриной",
+    "Прогони проверку баланса ветки против базы через balance-check",
+    "Собери заметки к выпуску на русском и английском через patch-notes"
+  ]
+}
