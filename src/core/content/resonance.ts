@@ -11,8 +11,8 @@ export interface ResonanceDef {
   pair: readonly [string, string];
 }
 
-/** Ступень «Резонанс»: увидеть 25 разных Знамений. */
-export const RESONANCE_UNLOCK: Unlock = { kind: 'omensSeen', count: 25 };
+/** Ступень «Резонанс»: увидеть 12 разных Знамений (HK.1: первое слияние на 2–3 забеге). */
+export const RESONANCE_UNLOCK: Unlock = { kind: 'omensSeen', count: 12 };
 
 export const RESONANCES: readonly ResonanceDef[] = [
   { id: 'noon', pair: ['sunWorship', 'highNoon'] },

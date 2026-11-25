@@ -59,10 +59,10 @@ describe('трофеи Затмений: содержимое (TR.1)', () => {
     expect(Object.keys(TROPHIES)).toHaveLength(13);
   });
 
-  it('ступень «Трофеи» — 6 Затмений; в вызове дня трофеев нет', () => {
-    expect(TROPHY_UNLOCK).toEqual({ kind: 'eclipses', count: 6 });
-    expect(contentPools((u) => u.kind === 'eclipses' && u.count <= 6).trophies).toBe(true);
-    expect(contentPools((u) => u.kind === 'eclipses' && u.count <= 5).trophies).toBe(false);
+  it('ступень «Трофеи» — 1 Затмение; в вызове дня трофеев нет', () => {
+    expect(TROPHY_UNLOCK).toEqual({ kind: 'eclipses', count: 1 });
+    expect(contentPools((u) => u.kind === 'eclipses' && u.count <= 1).trophies).toBe(true);
+    expect(contentPools((u) => u.kind === 'eclipses' && u.count < 1).trophies).toBe(false);
     expect(baseContent().trophies).toBe(false);
     expect(allContent().trophies).toBe(true);
   });
@@ -209,7 +209,7 @@ describe('выбор после Затмения (TR.1)', () => {
     plain.night = { bossId: null } as RunState['night'];
     collectReward(plain);
     expect(plain.pending.some((c) => c.kind === 'trophy')).toBe(false);
-    const locked = afterEclipse('gravity', { ...LINEAR, trophies: false });
+    const locked = afterEclipse('gravity', { ...LINEAR, trophies: false, ladder: false });
     collectReward(locked);
     expect(locked.pending.some((c) => c.kind === 'trophy')).toBe(false);
     const tut = afterEclipse();
