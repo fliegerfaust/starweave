@@ -56,6 +56,9 @@ export class RunController {
     if (this.hasSave && this.run) this.progress({ e: 'runEnd', won: false }, this.run, false);
   }
 
+  /** Лучи, начисленные за текущий забег (для полосы прогресса в итогах SP.4). */
+  runRaysEarned = 0;
+
   /**
    * Событие прогресса — в профиль через `meta/progress.ts`, профиль — на устройство и в
    * облако, открытые небеса — тостом (`announce: false` — молча, как у сданного забега).
@@ -67,7 +70,9 @@ export class RunController {
       this.featsProfile = this.app.profile;
       this.featsDone = this.doneFeats();
     }
-    const result = recordEvent(this.app.profile, run, ev);
+    if (ev.e === 'runStart') this.runRaysEarned = 0;
+    const result = recordEvent(this.app.profile, run, ev, { owned: this.app.money.purchases.owned });
+    if (result.raysAdded) this.runRaysEarned += result.raysAdded;
     if (result.changed) {
       this.persistProfile();
       this.checkFeats(announce && !run.tutorial);
@@ -240,6 +245,7 @@ export class RunController {
     if (!run) return null;
     try {
       const events = apply(run, action.kind === 'place' ? { c: 'place', hand: action.handIndex, cell: action.cell } : { c: 'burn', hand: action.handIndex });
+      if (action.kind === 'burn') this.progress({ e: 'burn' });
       this.afterAction(events);
       return events;
     } catch (e) {
@@ -370,6 +376,7 @@ export class RunController {
     try {
       apply(run, cmd);
       if (offer?.k === 'trophy') this.progress({ e: 'tamed', bossId: offer.id });
+      if (cmd.c === 'buyOmen' || cmd.c === 'buyItem' || cmd.c === 'buyPack') this.progress({ e: 'shopBuy' });
       this.save();
       return true;
     } catch (e) {
@@ -438,10 +445,11 @@ export class RunController {
     this.scheduleCloudSave();
   }
 
-  /** Профиль на устройство и (с задержкой) в облако площадки. */
-  persistProfile(): void {
+  /** Профиль на устройство и в облако площадки (`immediate` — без дебаунса для Билетов, SP.3). */
+  persistProfile(immediate = false): void {
     saveProfile(this.app.profile);
-    this.scheduleCloudSave();
+    if (immediate) this.flushCloudSave();
+    else this.scheduleCloudSave();
   }
 
   /** Облачное сохранение площадки — не чаще раза в пару секунд. */
@@ -538,6 +546,7 @@ export class RunController {
     if (this.shortTutorial) this.rememberTaught();
     else this.app.profile.tutorialFinished = true;
     this.keepTutorialGold();
+    if (this.run) this.progress({ e: 'tutorialComplete' }, this.run, false);
     this.endTutorial();
     // Окно награды учебной ночи ещё открыто: под «Обучение пройдено» его кнопка «Забрать»
     // оставалась нажимаемой и вела в уже несуществующий забег (js_error 14.10.2026)

@@ -237,6 +237,10 @@ export interface RunStats {
   crosses: number;
   nightsWon: number;
   goldEarned: number;
+  /** Счётчики мета-учёта (SP.3, обновляются в meta/progress.ts, чтобы не трогать эталон хода). */
+  mythsFound?: number;
+  eclipsesWon?: number;
+  brightsWon?: number;
 }
 
 export interface RunState {
@@ -288,6 +292,8 @@ export interface RunState {
   doubledAnte?: number;
   /** Сколько линий уже записано в профиль (забег после победы продолжается). */
   recordedLines?: number;
+  /** Сколько Лучей Звёздного пути уже начислено за этот забег (SP.3, защита от дублей при revive/endless). */
+  recordedRays?: number;
   /** Путь каждой главы (RT.3): индекс — глава − 1; рисуется созвездием в итогах забега. */
   journey?: JourneyStep[][];
   /** Находки Коллекции на старте (`myth-lyra`, `omen-stardust`…): итоги покажут новые. */
