@@ -23,9 +23,10 @@ export interface Settings {
   fxOffRuns: number;
   /** Подсказка «добавь на экран Домой» уже закрыта. */
   homeHintSeen: boolean;
-  /** Выбранный внешний вид (если он куплен на этой площадке). */
+  /** Выбранный внешний вид (если он куплен или заработан в Звёздном пути). */
   cardBack: string;
   skyTheme: string;
+  crossEffect: string;
 }
 
 export const SPEEDS = [0.75, 1, 1.6, 2.6];
@@ -45,6 +46,7 @@ export function loadSettings(): Settings {
     homeHintSeen: false,
     cardBack: 'classic',
     skyTheme: 'night',
+    crossEffect: 'classic',
     largeText: false,
     reduceMotion: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   };

@@ -61,9 +61,10 @@ export class Monetization {
     return result;
   }
 
-  /** Можно ли носить предмет внешнего вида: бесплатный или куплен. */
-  canWear(slot: 'back' | 'sky', id: string): boolean {
-    return isFreeCosmetic(slot, id) || this.purchases.has(`${slot}:${id}`);
+  /** Можно ли носить предмет внешнего вида: бесплатный, куплен или заработан в Звёздном пути. */
+  canWear(slot: 'back' | 'sky' | 'cross', id: string): boolean {
+    const key = `${slot}:${id}`;
+    return isFreeCosmetic(slot, id) || this.purchases.has(key) || !!this.app.profile.earnedCosmetics?.includes(key);
   }
 
   /** Выбранные рубашка и небо — если куплены, иначе обычные. */
