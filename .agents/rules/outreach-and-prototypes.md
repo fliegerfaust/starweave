@@ -18,6 +18,6 @@ description: "Питч-дек и письма издателям (store/pitch, d
 - Эмодзи редко (обычно один 😅). Никакого гладкого «контентного» языка; детали про сына сверять с его возрастом (1.5 года на ноябрь 2026).
 
 ## Blender MCP и 3D-прототипы
-- Установлен официальный Blender Lab MCP v1.0.3 в `~/blender_mcp` (Blender 5.2.3, мост `localhost:9876`, дополнение `bl_ext.user_default.mcp`, требуется галочка Preferences → System → Allow Online Access). Подключён в глобальном плагине `migrated-settings`.
+- Установлен официальный Blender Lab MCP v1.0.3 в `~/blender_mcp` (Blender 5.2.3, мост `localhost:9876`, дополнение `bl_ext.user_default.mcp`, требуется галочка Preferences → System → Allow Online Access). Подключён глобально в `~/.gemini/config/mcp_config.json` как `blender`.
 - Фоновые рендеры/сборки моделей без UI запускать напрямую: `/Applications/Blender.app/Contents/MacOS/Blender --background --python <script.py>`.
 - Прототип игры с кубиками (`prototypes/dice-roll`, ветка `feature/dice-roll-vitrine`, пакет переезда `prototypes/dice-roll/handoff`) вырос в отдельный проект: мир **Изба**, вариант **Сундук** (чёрный дуб, железо, красное сукно, костяные кубики, луна против огня, враг через стол; яркий неон/«пейнтбол» и 3 колонки на ПК отвергнуты).
