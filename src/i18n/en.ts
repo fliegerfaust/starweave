@@ -677,6 +677,7 @@ export const en: Dict = {
       comet: ['Comet', 'One of the four card [suits|suit]. The Comet Trail Omen plays to it. Not to be confused with the Comet on the chapter path: a trade between nights.'],
       resonance: ['Resonance', 'Two Omens of one theme placed side by side at the Observatory fuse into one [legendary|legend] Omen. It is stronger than both and takes one slot. The pairs show in the Collection.'],
       legend: ['Legendary Omen', 'Born only through [Resonance|resonance]: from two Omens standing side by side. It cannot be bought.'],
+      trophy: ['Eclipse Trophy', 'A defeated [Eclipse’s|eclipse] rule turned in your favour. You hold one trophy per run: a new one replaces the old.'],
     },
   },
   journey: {

@@ -110,9 +110,10 @@ export function collectReward(run: RunState): void {
   run.reward = null;
   run.night = null;
   run.phase = 'shop';
-  // Трофей Затмения (TR.1): приручить или Знамение — первым, до дара
-  if (bossId && run.unlocks.trophies && !run.tutorial) offer(run, { kind: 'trophy', options: rollTrophy(run, bossId) });
-  if (run.unlocks.gift && !run.tutorial) offer(run, { kind: 'gift', options: rollGift(run) });
+  // Трофей Затмения (TR.1 / HK.1): приручить или Знамение — первым, до дара (открывается уже в конце 1-й главы по лестнице)
+  const unlocksNow = ladderAt(run.unlocks, run.ante);
+  if (bossId && unlocksNow.trophies && !run.tutorial) offer(run, { kind: 'trophy', options: rollTrophy(run, bossId) });
+  if (unlocksNow.gift && !run.tutorial) offer(run, { kind: 'gift', options: rollGift(run) });
   // Яркая ночь (RT.1): Знамение 1 из 3 — бесплатно, после дара
   if (currentNode(run).route === 'bright') {
     const options = omenOptions(run);

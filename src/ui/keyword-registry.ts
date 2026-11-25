@@ -44,6 +44,8 @@ export const AUTO: { re: string; key: string; cls?: string }[] = [
   // KW.5 (ревью 01.11): Резонанс и легендарное Знамение — термины без подсказки
   { re: `${L}(?:[Рр]езонанс(?:а|у|ом|е)?|[Rr]esonance)${R}`, key: 'resonance' },
   { re: `${L}(?:[Лл]егендарн(?:ое|ого|ому|ым|ом|ые|ых|ыми)|[Ll]egendary)${R}`, key: 'legend' },
+  // HK.1: Трофей Затмения теперь выходит в конце 1-й главы
+  { re: `${L}(?:[Тт]рофе(?:й|я|ю|ем|е|и|ев|ям|ями|ях)|[Tt]roph(?:y|ies))${R}`, key: 'trophy' },
 ];
 export const AUTO_RE = new RegExp(AUTO.map((a) => `(${a.re})`).join('|'), 'g');
 
