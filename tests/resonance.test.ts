@@ -91,11 +91,11 @@ describe('Резонанс (RS.1)', () => {
     expect(run.omens.map((o) => o.id)).toEqual(['noon', 'stardust', 'nightOwl']);
   });
 
-  it('ступень открывается 25 встреченными Знамениями', () => {
+  it('ступень открывается 12 встреченными Знамениями', () => {
     const p = emptyProfile();
-    p.seenOmens = Object.keys(OMENS).slice(0, 24);
+    p.seenOmens = Object.keys(OMENS).slice(0, 11);
     expect(isUnlocked(RESONANCE_UNLOCK, p)).toBe(false);
-    p.seenOmens.push(Object.keys(OMENS)[24]!);
+    p.seenOmens.push(Object.keys(OMENS)[11]!);
     expect(isUnlocked(RESONANCE_UNLOCK, p)).toBe(true);
   });
 });

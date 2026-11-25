@@ -29,7 +29,7 @@ describe('Зал славы: достижения по профилю', () => {
   });
 
   it('мифы и трофеи скрыты, пока их ступень закрыта', () => {
-    const fresh = featStates(seasoned());
+    const fresh = featStates(seasoned({ eclipses: 0 }));
     expect(fresh.find((s) => s.def.id === 'mythsAll')!.secret).toBe(true);
     expect(fresh.find((s) => s.def.id === 'tameAll')!.secret).toBe(true);
     // Открытое достижение никогда не скрыто

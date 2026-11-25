@@ -83,9 +83,10 @@ describe('дар ночи (GF.1)', () => {
     expect(tut.pending).toEqual([]);
   });
 
-  it('вызов дня: дар есть у всех, небесных тел нет', () => {
+  it('вызов дня: дар, мифы и первые 3 небесных тела есть у всех', () => {
     expect(baseContent().gift).toBe(true);
-    expect(baseContent().bodies).toEqual([]);
+    expect(baseContent().myths).toBe(true);
+    expect(baseContent().bodies).toEqual(['polaris', 'meteor', 'pulsar']);
   });
 
   it('дар в сохранении переживает перезапуск; битый вариант — сохранение не открывается', () => {
