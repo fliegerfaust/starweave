@@ -207,7 +207,7 @@ export class ShopScreen implements Screen {
     this.paintGiving();
   }
 
-  /** Бесплатный переброс Обсерватории в шапке секции ЗНАМЕНИЯ (MN.5, вариант 3.1A, 1/главу). */
+  /** Бесплатный переброс Обсерватории в шапке прилавка ЗНАМЕНИЯ (MN.7, вариант 3.1A, без точек ·). */
   private freeRerollButton(): HTMLElement | null {
     const run = this.run;
     if (run.daily || run.archive || run.challenge || run.tutorial) return null;
@@ -215,14 +215,20 @@ export class ShopScreen implements Screen {
     const can = canFreeReroll(run) && this.app.money.canClaimRewarded;
     if (!used && !can) return null;
     const tickets = this.app.money.tickets;
-    const label = used
+    const full = used
       ? t('atlas.rwFreeRerollDone')
       : tickets > 0
-        ? `${t('atlas.rwFreeReroll')} · ${tickets}`
+        ? t('atlas.rwFreeRerollTicket', { n: tickets })
+        : t('atlas.rwFreeRerollFree');
+    const short = used
+      ? t('atlas.rwFreeRerollDone')
+      : tickets > 0
+        ? `${t('atlas.rwFreeReroll')} (${tickets})`
         : t('atlas.rwFreeReroll');
-    const b = h(`button.link-btn.shop-rw-reroll${used ? '.is-done' : ''}`, { type: 'button' }, [
+    const b = h(`button.shop-rw-reroll${used ? '.is-done' : ''}`, { type: 'button', ariaLabel: full }, [
       used ? icon('check') : icon(tickets > 0 ? 'ticket' : 'video'),
-      h('span', null, label),
+      h('span.rw-full', null, full),
+      h('span.rw-short', null, short),
     ]);
     b.disabled = used;
     b.addEventListener('click', () => {
