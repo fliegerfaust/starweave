@@ -2,6 +2,9 @@ import { SKY_FIGURES, shuffledFigures, starRadius, type SkyFigure } from '@/art/
 import { SKY_LIST } from '@/core/content/skies';
 import type { App, Screen } from '@/game/app';
 import { dailyNumber, dailyTaken, isUnlocked, todayKey } from '@/meta/profile';
+import { ensureDailyQuests, unclaimedQuestsCount } from '@/meta/quests';
+import { hasStarPass, starPathProgress, unclaimedStarPathCount } from '@/meta/star-path';
+import { canClaimStreakToday } from '@/meta/streak';
 import { dict, named, num, t } from '@/i18n';
 import { track } from '@/analytics';
 import { h } from '../dom';
@@ -291,12 +294,36 @@ export class MenuScreen implements Screen {
       primaryKind === 'continue' ? button(t('menu.continue'), () => void app.router.route(), { className: 'menu-primary' })
       : primaryKind === 'tutorial' ? button(t('tut.menuButton'), () => app.runs.startTutorial(), { sub: t('tut.menuSub'), className: 'menu-primary' })
       : button(t('menu.newRun'), newRun, { className: 'menu-primary' });
-    // Атлас — второй по важности: та же лёгкость, но своё тихое золото и рамка
+    // Атлас / Магазин и Звёздный путь (SP.4, вариант 1A): после 1-го забега — равновесная пара 50/50 под главной кнопкой
     const atlas = button(h('span.menu-atlas-label', null, [icon('astrolabe'), t('atlas.menu')]), () => void app.router.goAtlas('menu'), {
       variant: 'ghost',
       className: 'menu-atlas',
       ariaLabel: app.money.purchases.has('atlas') ? `${t('atlas.menu')}, ${t('atlas.menuOwned')}` : `${t('atlas.menu')}, ${t('atlas.menuSub')}`,
     });
+    let secondRow: HTMLElement = atlas;
+    if (seasoned) {
+      ensureDailyQuests(app.profile, undefined, hasStarPass(app.profile, app.money.purchases.owned));
+      const prog = starPathProgress(app.profile.starPath?.xp ?? 0);
+      const pathReady = unclaimedStarPathCount(app.profile, hasStarPass(app.profile, app.money.purchases.owned)) > 0;
+      const questReady = unclaimedQuestsCount(app.profile) > 0 || canClaimStreakToday(app.profile);
+      const anyReady = pathReady || questReady;
+      const pathBtn = h(`button.btn.ghost.menu-atlas.menu-path${anyReady ? '.is-new' : ''}`, {
+        type: 'button',
+        attrs: { 'aria-label': anyReady ? t('sp.entryReward') : t('sp.entry', { lvl: prog.level }) },
+      }, [
+        h('span.menu-atlas-label', null, [
+          icon('path'),
+          anyReady ? t('sp.entryReward') : t('sp.entry', { lvl: prog.level }),
+          anyReady ? h('span.sp-spark', { attrs: { 'aria-hidden': 'true' } }, icon('star')) : null,
+        ]),
+        h('span.menu-path-bar', { attrs: { 'aria-hidden': 'true' } }, h('i', { style: { width: `${Math.round(prog.ratio * 100)}%` } })),
+      ]);
+      pathBtn.addEventListener('click', () => {
+        app.svc.audio.click();
+        void this.openStarPath(questReady && !pathReady ? 'quests' : 'path');
+      });
+      secondRow = h('div.menu-main-pair', null, [pathBtn, atlas]);
+    }
     const lite = (name: IconName, label: string, onClick: () => void, opts: { disabled?: boolean; title?: string } = {}) => {
       const b = h('button.menu-lite', { type: 'button', title: opts.title ?? '' }, [icon(name), label]);
       b.disabled = !!opts.disabled;
@@ -316,7 +343,7 @@ export class MenuScreen implements Screen {
       app.svc.audio.click();
       this.openLibrary();
     });
-    this.nav.replaceChildren(primary, atlas, pair, handle);
+    this.nav.replaceChildren(primary, secondRow, pair, handle);
     this.foot.replaceChildren(...[this.homeHint()].filter((x): x is HTMLElement => !!x));
   }
 
@@ -340,6 +367,7 @@ export class MenuScreen implements Screen {
     const items = [
       item('guide', t('menu.howTo'), lib.guide, () => showHelp({ found: app.profile.combosFound, profile: app.profile })),
       item('learn', t('tut.menuButton'), app.profile.tutorialDone ? lib.tutorial : t('tut.menuSub'), () => this.guardSave(() => app.runs.startTutorial())),
+      app.profile.runs > 0 ? item('path', t('sp.title'), t('sp.entry', { lvl: starPathProgress(app.profile.starPath?.xp ?? 0).level }), () => void this.openStarPath('path')) : null,
       app.profile.runs > 0 ? item('codex', t('menu.collection'), lib.collection, () => this.openCollection()) : null,
       app.profile.runs > 0 ? item('hall', t('hall.menu'), t('hall.libSub'), () => void this.openHall()) : null,
       app.profile.runs > 0 ? item('archive', t('archive.menu'), lib.archive, () => void app.router.goArchive()) : null,
@@ -353,6 +381,12 @@ export class MenuScreen implements Screen {
 
   private openCollection(focus?: string): void {
     showCollection(this.app.profile, focus);
+  }
+
+  /** Единое окно «Звёздный путь и Задания» (SP.4). */
+  private async openStarPath(tab: 'path' | 'quests' = 'path'): Promise<void> {
+    const { showStarPath } = await import('./star-path');
+    showStarPath(this.app, tab, () => this.render());
   }
 
   /** «Зал славы» (HF.3): свежие доли игроков ждём недолго, иначе — прошлые с устройства. */
