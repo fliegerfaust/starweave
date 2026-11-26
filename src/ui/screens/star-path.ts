@@ -1,6 +1,6 @@
 import { track } from '@/analytics';
 import type { App } from '@/game/app';
-import { dict, named, num, t } from '@/i18n';
+import { dict, num, t } from '@/i18n';
 import { todayKey } from '@/meta/profile';
 import {
   ALL_QUESTS_BONUS_RAYS,
@@ -31,37 +31,17 @@ import {
 } from '@/meta/streak';
 import { h } from '../dom';
 import { icon } from '../icons';
+import { nextMajorStarPathTier, rewardLabel, rewardThumb } from '../reward-thumb';
 import { button, modal, toast } from '../widgets';
 
 /**
- * Единое 2-вкладочное окно «Звёздный путь и Задания» (SP.4).
- * Фиксированная шапка с общей полосой уровня, чтобы сбор награды за задание или серию
- * сразу докручивал прогресс на глазах игрока и зажигал золотую искру на вкладке Пути.
+ * Окно «Звёздный путь» (AAA Battle Pass, SP.5):
+ * - Шапка: «Сезон 1, 30 уровней», 2 латунные вкладки (Звёздный путь / Задания и серия),
+ *   единая шкала Лучей с иконкой Луча, понятным описанием и раскрываемой шпаргалкой «Откуда Лучи?».
+ * - Дорожки: постоянные подписи слева на ПК (Бесплатно / Уровень / Пропуск), рисованные миниатюры
+ *   в каждой ячейке и прикреплённая справа веха «Крупная цель».
+ * - Задания и серия: раздельные чипы Лучей и билетов без средних точек, живая докрутка верхней шкалы.
  */
-
-function rewardLabel(r: TierReward): string {
-  const d = dict();
-  switch (r.kind) {
-    case 'tickets':
-      return t('sp.ticketsCount', { n: r.count });
-    case 'sky':
-      return t('sp.deckReward', { name: named('sky', r.id).name });
-    case 'cosmetic': {
-      const [slot, id] = r.id.split(':') as [string, string];
-      if (slot === 'back') return t('sp.backReward', { name: d.cosmetic.back[id] ?? id });
-      if (slot === 'sky') return t('sp.skyReward', { name: d.cosmetic.sky[id] ?? id });
-      if (slot === 'cross') return t('sp.crossReward', { name: d.cosmetic.cross[id] ?? id });
-      if (slot === 'frame') return t('sp.frameReward', { name: d.sp.frames[id] ?? id });
-      return id;
-    }
-    case 'title':
-      return t('sp.titleReward', { name: d.sp.titles[r.id] ?? r.id });
-    case 'perk':
-      return t('sp.bodies2Reward');
-    case 'bundle':
-      return r.items.map(rewardLabel).join(' + ');
-  }
-}
 
 function untilMidnight(): { h: number; m: number } {
   const now = new Date();
@@ -79,6 +59,8 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
   ensureStreak(p);
 
   let tab: 'path' | 'quests' = initialTab;
+  let showRaysHelp = false;
+  let scrolledOnce = false;
   const root = h('div.sp-root');
   const head = h('div.sp-head');
   const body = h('div.sp-body');
@@ -104,7 +86,7 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
         attrs: { role: 'tab', 'aria-selected': String(tab === id) },
       }, [
         label,
-        ready ? h('span.sp-spark', { attrs: { 'aria-hidden': 'true' } }, icon('star')) : null,
+        ready ? h('span.sp-spark', { attrs: { 'aria-hidden': 'true' } }, icon('ray', 'icon icon-ray')) : null,
       ]);
       b.addEventListener('click', () => {
         if (tab === id) return;
@@ -117,28 +99,66 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
           e.preventDefault();
           tab = tab === 'path' ? 'quests' : 'path';
           renderAll();
-          (head.querySelector(`.sp-tab[aria-selected="true"]`) as HTMLElement | null)?.focus();
+          (head.querySelector('.sp-tab[aria-selected="true"]') as HTMLElement | null)?.focus();
         }
       });
       return b;
     };
 
     const pct = Math.round(prog.ratio * 100);
-    const lvlLabel = prog.prestige > 0 ? `${t('sp.lvl', { n: prog.level })} (${t('sp.prestige', { n: prog.prestige })})` : t('sp.lvl', { n: prog.level });
+    const lvlLabel = prog.prestige > 0
+      ? `${t('sp.lvlFull', { n: prog.level })} (${t('sp.prestige', { n: prog.prestige })})`
+      : t('sp.lvlFull', { n: prog.level });
+    const raysLabel = prog.prestige > 0
+      ? t('sp.raysProgress', { cur: num(prog.inLevel), need: num(prog.needed) })
+      : t('sp.raysToNext', { cur: num(prog.inLevel), need: num(prog.needed), next: prog.level + 1 });
+
+    const helpBtn = h(`button.sp-rays-help-btn${showRaysHelp ? '.on' : ''}`, {
+      type: 'button',
+      attrs: { 'aria-expanded': String(showRaysHelp) },
+    }, [icon('help'), h('span', null, t('sp.raysHelpBtn'))]);
+    helpBtn.addEventListener('click', () => {
+      app.svc.audio.click();
+      showRaysHelp = !showRaysHelp;
+      renderHeader();
+    });
+
+    const helpCard = showRaysHelp
+      ? h('div.sp-rays-card', null, [
+          h('div.sp-rays-card-head', null, [
+            h('b', null, t('sp.raysHelpTitle')),
+            h('span', null, t('sp.raysHelpSub')),
+          ]),
+          h('div.sp-rays-grid', null, dict().sp.raysSources.map(([src, val]) =>
+            h('div.sp-ray-src', null, [h('span', null, src), h('b', null, val)]),
+          )),
+        ])
+      : null;
+
     head.replaceChildren(
-      h('div.sp-tabs', { attrs: { role: 'tablist' } }, [
-        makeTab('path', t('sp.tabPath'), pathReady),
-        makeTab('quests', t('sp.tabQuests'), questReady),
+      h('div.sp-sub-row', null, [
+        h('span.sp-season', null, t('sp.seasonSub')),
+        h('div.sp-tabs', { attrs: { role: 'tablist' } }, [
+          makeTab('path', t('sp.tabPath'), pathReady),
+          makeTab('quests', t('sp.tabQuests'), questReady),
+        ]),
       ]),
       h('div.sp-meter', null, [
         h('div.sp-meter-top', null, [
-          h('b.sp-lvl', null, lvlLabel),
-          h('span.sp-rays', null, t('sp.raysProgress', { cur: num(prog.inLevel), need: num(prog.needed) })),
-          active ? h('span.sp-pass-on', null, t('sp.passActive')) : null,
+          h('div.sp-meter-left', null, [
+            h('b.sp-lvl', null, lvlLabel),
+            h('span.sp-rays', null, [icon('ray', 'icon icon-ray'), raysLabel]),
+          ]),
+          helpBtn,
         ]),
         h('div.sp-bar', { attrs: { role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100' } }, [
           h('i', { style: { width: `${pct}%` } }),
         ]),
+        h('div.sp-meter-sub', null, [
+          h('span', null, t('sp.raysExplain')),
+          active ? h('span.sp-pass-on', null, t('sp.passActive')) : null,
+        ]),
+        helpCard,
       ]),
     );
   };
@@ -156,11 +176,15 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
       const ready = !done && !lockedPass && !lockedLvl;
       const cls = `sp-cell.${lane}${done ? '.is-done' : ready ? '.is-ready' : '.is-lock'}`;
       const label = rewardLabel(reward);
+      const thumb = rewardThumb(reward, 40);
 
       if (ready) {
         const b = h(`button.${cls}`, { type: 'button' }, [
-          h('span.sp-cell-lbl', null, label),
-          h('span.sp-cell-st', null, t('sp.claim')),
+          thumb,
+          h('span.sp-cell-txt', null, [
+            h('span.sp-cell-lbl', null, label),
+            h('span.sp-cell-st', null, t('sp.claim')),
+          ]),
         ]);
         b.addEventListener('click', () => {
           const out = claimStarPathTier(p, level, lane, active);
@@ -178,30 +202,33 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
       const statusEl = done
         ? h('span.sp-cell-st.ok', null, [icon('check'), t('sp.claimed')])
         : lockedPass
-          ? h('span.sp-cell-st.dim', null, [icon('lock'), t('sp.needPass')])
+          ? h('span.sp-cell-st.dim', null, [icon('lock'), t('sp.passTrack')])
           : h('span.sp-cell-st.dim', null, t('sp.locked', { n: level }));
 
       return h(`div.${cls}`, null, [
-        h('span.sp-cell-lbl', null, label),
-        statusEl,
+        thumb,
+        h('span.sp-cell-txt', null, [
+          h('span.sp-cell-lbl', null, label),
+          statusEl,
+        ]),
       ]);
     };
 
     const list = h('div.sp-track-list');
     for (const tier of STAR_PATH_TIERS) {
       const reached = tier.level <= prog.level;
-      const row = h(`div.sp-tier${reached ? '.is-on' : ''}`, null, [
+      const row = h(`div.sp-tier${reached ? '.is-on' : ''}`, { dataset: { lvl: String(tier.level) } }, [
         makeCell(tier.level, 'free', tier.free),
-        h('div.sp-node', null, [h('b', null, String(tier.level)), h('small', null, `+${tier.step}`)]),
+        h('div.sp-node', null, [h('b', null, String(tier.level))]),
         makeCell(tier.level, 'premium', tier.premium),
       ]);
       list.append(row);
     }
 
-    const railHead = h('div.sp-rail-head', null, [
-      h('span', null, t('sp.freeTrack')),
-      h('span.sp-rail-mid', null, t('sp.lvl', { n: prog.level })),
-      h('span.prem', null, t('sp.passTrack')),
+    const laneLabels = h('div.sp-lane-labels', null, [
+      h('div.sp-lane-lbl', null, [h('span', null, t('sp.freeTrack')), h('small', null, t('sp.freeTrackSub'))]),
+      h('div.sp-lane-lbl.mid', null, t('sp.levelWord')),
+      h('div.sp-lane-lbl.prem', null, [h('span', null, t('sp.passTrack')), h('small', null, active ? t('sp.passActiveShort') : t('sp.passTrackSub'))]),
     ]);
 
     const scrollLeft = h('button.sp-arrow.l', { type: 'button', attrs: { 'aria-label': '←' } }, icon('back'));
@@ -209,7 +236,30 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
     scrollLeft.addEventListener('click', () => list.scrollBy({ left: -320, behavior: app.settings.reduceMotion ? 'auto' : 'smooth' }));
     scrollRight.addEventListener('click', () => list.scrollBy({ left: 320, behavior: app.settings.reduceMotion ? 'auto' : 'smooth' }));
 
-    body.replaceChildren(railHead, h('div.sp-rail-wrap', null, [scrollLeft, list, scrollRight]));
+    const ms = nextMajorStarPathTier(prog.level);
+    const milestone = h('button.sp-milestone', { type: 'button' }, [
+      rewardThumb(ms.free, 48),
+      h('div.sp-ms-txt', null, [
+        h('span.sp-ms-kicker', null, t('sp.majorGoal')),
+        h('b.sp-ms-name', null, rewardLabel(ms.free)),
+        h('small.sp-ms-sub', null, t('sp.lvlFull', { n: ms.level })),
+      ]),
+    ]);
+    milestone.addEventListener('click', () => {
+      app.svc.audio.click();
+      list.querySelector<HTMLElement>(`[data-lvl="${ms.level}"]`)?.scrollIntoView({
+        block: 'nearest',
+        inline: 'center',
+        behavior: app.settings.reduceMotion ? 'auto' : 'smooth',
+      });
+    });
+
+    const stage = h('div.sp-bp-stage', null, [
+      laneLabels,
+      h('div.sp-rail-wrap', null, [scrollLeft, list, scrollRight]),
+      milestone,
+    ]);
+    body.replaceChildren(stage);
 
     const readyTotal = unclaimedStarPathCount(p, active);
     const acts: HTMLElement[] = [];
@@ -226,19 +276,24 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
       }));
     }
     if (!active) {
-      acts.push(button(t('sp.openPass'), () => {
+      const passLabel = prog.level > 0
+        ? t('sp.openPassInstant', { n: prog.level })
+        : t('sp.openPass');
+      acts.push(button(passLabel, () => {
         m.close();
         void app.router.goAtlas('star_path', 'star_pass');
       }, { variant: acts.length ? 'secondary' : 'primary' }));
     }
     foot.replaceChildren(...acts);
 
-    // Автопрокрутка к текущему уровню
-    requestAnimationFrame(() => {
-      const idx = Math.max(0, Math.min(STAR_PATH_TIERS.length - 1, prog.level));
-      const target = list.children[idx] as HTMLElement | undefined;
-      target?.scrollIntoView({ block: 'nearest', inline: 'center' });
-    });
+    if (!scrolledOnce) {
+      scrolledOnce = true;
+      requestAnimationFrame(() => {
+        const idx = Math.max(0, Math.min(STAR_PATH_TIERS.length - 1, prog.level));
+        const target = list.children[idx] as HTMLElement | undefined;
+        target?.scrollIntoView({ block: 'nearest', inline: 'center' });
+      });
+    }
   };
 
   const renderQuests = () => {
@@ -253,8 +308,8 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
       const done = st.lastClaimDate !== '' && (d.day < activeDay || (d.day === activeDay && !streakClaimable && st.count >= d.day));
       const ready = streakClaimable && d.day === activeDay;
       const rewNodes: HTMLElement[] = [];
-      if (d.rays) rewNodes.push(h('span.sp-sday-rays', null, `+${d.rays}`));
-      if (d.tickets) rewNodes.push(h('span.sp-sday-tix', null, t('sp.ticketsCount', { n: d.tickets })));
+      if (d.rays) rewNodes.push(h('span.sp-sday-chip', null, [icon('ray', 'icon icon-ray'), `+${d.rays}`]));
+      if (d.tickets) rewNodes.push(h('span.sp-sday-chip', null, [icon('ticket'), `+${d.tickets}`]));
       const cls = `sp-sday${done ? '.is-done' : ready ? '.is-ready' : ''}${d.day === 7 ? '.is-top' : ''}`;
       return h(`div.${cls}`, null, [
         h('b', null, t('sp.streakDay', { n: d.day })),
@@ -328,7 +383,7 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
           });
           right.push(b2);
         }
-        const b1 = h('button.sp-qbtn.claim', { type: 'button' }, t('sp.claim'));
+        const b1 = h('button.sp-qbtn.claim', { type: 'button' }, [icon('ray', 'icon icon-ray'), `${t('sp.claim')} +${def.rays}`]);
         b1.addEventListener('click', () => {
           const qRes = claimDailyQuest(p, idx, { passActive: active });
           track('quest_claim', { id: item.id, rays: qRes.raysAdded, doubled: false });
@@ -338,7 +393,7 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
         });
         right.push(b1);
       } else {
-        right.push(h('span.sp-qrew', null, t('sp.raysShort', { n: def.rays })));
+        right.push(h('span.sp-qrew', null, [icon('ray', 'icon icon-ray'), t('sp.raysShort', { n: def.rays })]));
         if (canSwap) {
           const sw = h('button.sp-qswap', { type: 'button' }, [icon('again'), t('sp.reroll')]);
           sw.addEventListener('click', () => {
@@ -351,7 +406,7 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
         }
       }
 
-      return h(`div.sp-qrow${done ? '.is-ready' : ''}${item.claimed ? '.is-done' : ''}`, null, [
+      return h(`div.sp-qrow${done && !item.claimed ? '.is-ready' : ''}${item.claimed ? '.is-done' : ''}`, null, [
         h('div.sp-qmain', null, [
           h('div.sp-qtop', null, [
             h('b', null, qTitle),

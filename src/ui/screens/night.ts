@@ -11,7 +11,7 @@ import { ROUTES_UNLOCK } from '@/core/content/pools';
 import { COLLECTIBLE_COMBOS, dailyNumber, isUnlocked } from '@/meta/profile';
 import { findsSince } from '@/meta/collection';
 import { unclaimedQuestsCount } from '@/meta/quests';
-import { starPathProgress } from '@/meta/star-path';
+import { hasStarPass, starPathProgress, unclaimedStarPathCount } from '@/meta/star-path';
 import { canClaimStreakToday } from '@/meta/streak';
 import { track } from '@/analytics';
 import { named, num, t } from '@/i18n';
@@ -25,6 +25,7 @@ import { shareText } from '../share';
 import { showCollection, showCombos, showDeck, showHelp, showSettings } from './common';
 import { findMark } from '../find-shelf';
 import { icon } from '../icons';
+import { featuredStarPathReward, rewardLabel, rewardThumb } from '../reward-thumb';
 import { hasJourney, journeyCard } from '../journey';
 import { chapterChain, lightButton, sceneRibbon, sceneRows, sceneTally, sceneWindow, statsTable } from '../scene-window';
 
@@ -501,40 +502,86 @@ export class NightScreen implements Screen {
     showCollection(this.app.profile, `${f.kind}-${f.id}`);
   }
 
-  /** Блок прогресса Звёздного пути и заданий в итогах забега (SP.4, вариант 2A). */
+  /** Блок прогресса Звёздного пути и заданий в итогах забега (SP.5: знак Луча, докрутка полосы и onClose). */
   private progressRow(): HTMLElement | null {
     if (this.run.tutorial) return null;
     const p = this.app.profile;
-    const prog = starPathProgress(p.starPath?.xp ?? 0);
     const rays = this.app.runs.runRaysEarned;
-    const qReady = unclaimedQuestsCount(p) + (canClaimStreakToday(p) ? 1 : 0);
-    if (rays <= 0 && qReady <= 0 && prog.xp <= 0) return null;
-    const pct = Math.round(prog.ratio * 100);
-    const open = (tab: 'path' | 'quests') => {
-      this.app.svc.audio.click();
-      void import('./star-path').then(({ showStarPath }) => showStarPath(this.app, tab));
+    const passOn = hasStarPass(p, this.app.money.purchases.owned);
+    const host = h('div.over-progress');
+    let animated = false;
+
+    const paint = () => {
+      const prog = starPathProgress(p.starPath?.xp ?? 0);
+      const pathReady = unclaimedStarPathCount(p, passOn);
+      const qReady = unclaimedQuestsCount(p) + (canClaimStreakToday(p) ? 1 : 0);
+      if (rays <= 0 && pathReady <= 0 && qReady <= 0 && prog.xp <= 0) {
+        host.replaceChildren();
+        return;
+      }
+      const prevProg = starPathProgress(Math.max(0, prog.xp - rays));
+      const newPct = Math.round(prog.ratio * 100);
+      const startPct = animated || this.app.settings.reduceMotion || rays <= 0
+        ? newPct
+        : prevProg.level < prog.level
+          ? 0
+          : Math.round(prevProg.ratio * 100);
+      const open = (tab: 'path' | 'quests') => {
+        this.app.svc.audio.click();
+        void import('./star-path').then(({ showStarPath }) => showStarPath(this.app, tab, paint));
+      };
+
+      const fill = h('i', { style: { width: `${startPct}%` } });
+      const pathBtn = h('button.over-sp-row', { type: 'button' }, [
+        h('span.over-sp-top', null, [
+          h('span.over-sp-lbl', null, [icon('ray', 'icon icon-ray'), t('sp.overPath', { lvl: prog.level })]),
+          rays > 0
+            ? h('b.over-sp-add', null, [icon('ray', 'icon icon-ray'), t('sp.raysShort', { n: rays })])
+            : icon('chevron', 'icon over-sp-chev'),
+        ]),
+        h('span.over-sp-bar', { attrs: { 'aria-hidden': 'true' } }, fill),
+      ]);
+      pathBtn.addEventListener('click', () => open('path'));
+
+      const rewardRow = pathReady > 0
+        ? (() => {
+            const feat = featuredStarPathReward(p, passOn);
+            const rb = h('button.over-sp-reward', { type: 'button' }, [
+              rewardThumb(feat.reward, 32),
+              h('span.over-sp-reward-txt', null, [
+                h('b', null, t('sp.readyReward', { n: pathReady })),
+                h('small', null, rewardLabel(feat.reward)),
+              ]),
+              h('span.over-sp-claim', null, t('sp.claim')),
+            ]);
+            rb.addEventListener('click', () => open('path'));
+            return rb;
+          })()
+        : null;
+
+      const questBtn = qReady > 0
+        ? (() => {
+            const qb = h('button.over-sp-q', { type: 'button' }, [
+              h('span', null, [icon('check'), t('sp.overQuests', { n: qReady })]),
+              icon('chevron', 'icon over-sp-chev'),
+            ]);
+            qb.addEventListener('click', () => open('quests'));
+            return qb;
+          })()
+        : null;
+
+      const parts: (HTMLElement | null)[] = [pathBtn, rewardRow, questBtn];
+      host.replaceChildren(...parts.filter((x): x is HTMLElement => x !== null));
+      if (!animated && startPct !== newPct) {
+        animated = true;
+        window.setTimeout(() => {
+          fill.style.width = `${newPct}%`;
+        }, 220);
+      }
     };
-    const pathBtn = h('button.over-sp-row', { type: 'button' }, [
-      h('span.over-sp-top', null, [
-        h('span.over-sp-lbl', null, [icon('path'), t('sp.overPath', { lvl: prog.level })]),
-        rays > 0 ? h('b.over-sp-add', null, t('sp.raysShort', { n: rays })) : icon('chevron', 'icon over-sp-chev'),
-      ]),
-      h('span.over-sp-bar', { attrs: { 'aria-hidden': 'true' } }, h('i', { style: { width: `${pct}%` } })),
-    ]);
-    pathBtn.addEventListener('click', () => open('path'));
 
-    const questBtn = qReady > 0
-      ? (() => {
-          const qb = h('button.over-sp-q', { type: 'button' }, [
-            h('span', null, [icon('check'), t('sp.overQuests', { n: qReady })]),
-            icon('chevron', 'icon over-sp-chev'),
-          ]);
-          qb.addEventListener('click', () => open('quests'));
-          return qb;
-        })()
-      : null;
-
-    return h('div.over-progress', null, [pathBtn, questBtn]);
+    paint();
+    return host.childElementCount ? host : null;
   }
 
   /** 1-строчная сводка статов для низких экранов <=700px (iPhone SE, Пикабу 580px, SP.4 2A). */
