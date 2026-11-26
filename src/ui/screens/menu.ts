@@ -12,6 +12,7 @@ import { icon, type IconName } from '../icons';
 import { findShelf } from '../find-shelf';
 import { hallPride, markHallSeen } from '../hall-entry';
 import { featuredStarPathReward, rewardLabel, rewardThumb } from '../reward-thumb';
+import { uiTapBurst } from '../ui-fx';
 import { button, modal } from '../widgets';
 import { cardThumb, confirmNewRun, showCollection, showHelp, showSettings } from './common';
 import type { Card, Glyph, Suit } from '@/core/types';
@@ -315,8 +316,9 @@ export class MenuScreen implements Screen {
     const totalReady = pathReady + questReady;
     const pct = Math.round(prog.ratio * 100);
     const feat = featuredStarPathReward(app.profile, passOn);
-    const openBp = () => {
+    const openBp = (srcEl?: HTMLElement) => {
       app.svc.audio.click();
+      if (srcEl) uiTapBurst(app, srcEl, { radius: 56, sparks: 20 });
       void this.openStarPath(questReady > 0 && pathReady === 0 ? 'quests' : 'path');
     };
 
@@ -337,7 +339,7 @@ export class MenuScreen implements Screen {
         ? h('span.bp-claim-tag', null, t('sp.claimShort', { n: totalReady }))
         : h('span.bp-next-mini', null, [rewardThumb(feat.reward, 32), h('span', null, t('sp.lvl', { n: feat.level }))]),
     ]);
-    mobileBp.addEventListener('click', openBp);
+    mobileBp.addEventListener('click', () => openBp(mobileBp));
 
     const activeQuest = qState.quests.find((q) => !q.claimed) ?? qState.quests[0];
     const qDef = activeQuest ? questDef(activeQuest.id) : null;
@@ -356,7 +358,7 @@ export class MenuScreen implements Screen {
         h('span', null, totalReady > 0 ? t('sp.claimRewardBtn', { n: totalReady }) : t('sp.openPathBtn')),
         icon('chevron'),
       ]),
-      openBp,
+      () => openBp(wingCta),
       { variant: totalReady > 0 ? 'primary' : 'secondary', className: 'wing-cta menu-path' },
     );
 

@@ -26,6 +26,7 @@ import { showCollection, showCombos, showDeck, showHelp, showSettings } from './
 import { findMark } from '../find-shelf';
 import { icon } from '../icons';
 import { featuredStarPathReward, rewardLabel, rewardThumb } from '../reward-thumb';
+import { uiOverRaysSpark } from '../ui-fx';
 import { hasJourney, journeyCard } from '../journey';
 import { chapterChain, lightButton, sceneRibbon, sceneRows, sceneTally, sceneWindow, statsTable } from '../scene-window';
 
@@ -576,6 +577,7 @@ export class NightScreen implements Screen {
         animated = true;
         window.setTimeout(() => {
           fill.style.width = `${newPct}%`;
+          uiOverRaysSpark(this.app, host.querySelector<HTMLElement>('.over-sp-bar'));
         }, 220);
       }
     };

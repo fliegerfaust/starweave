@@ -10,6 +10,7 @@ import { canvasImg, dpr, h } from './dom';
 import { icon } from './icons';
 import { sceneRibbon, sceneWindow } from './scene-window';
 import { cardThumb } from './screens/common';
+import { uiTapBurst } from './ui-fx';
 import { button, withCoin, type ModalHandle } from './widgets';
 
 /** Что игрок видит у варианта дара: карта, имя, правило, у Возвышения — «было». */
@@ -267,6 +268,7 @@ export function showGift(app: App, run: RunState, choice: Extract<Choice, { kind
           () => {
             if (busy || rb.disabled) return;
             rb.disabled = true;
+            uiTapBurst(app, rb, { color: '#7fe0ff', radius: 64, sparks: 24, haptic: 'ignite' });
             void handlers.reroll!().then((ok) => {
               if (ok) close();
               else rb.disabled = false;

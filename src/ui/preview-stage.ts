@@ -156,6 +156,31 @@ export class PreviewStage {
     this.crossT = this.opts.reduceMotion ? 0.52 : 0.14;
   }
 
+  /** Точные экранные координаты центра Креста ×2 и границ его двух линий для WebGL2-удара. */
+  crossGeometry(): { x: number; y: number; left: number; right: number; top: number; bottom: number; radius: number } | null {
+    const r = this.el.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const avail = Math.max(100, r.height - Math.max(44, this.bottomInset));
+    const cellH = Math.min(avail / 4.5, (r.width - 32) / 5.2);
+    const cellW = cellH * 0.74;
+    const gap = Math.max(3, cellW * 0.14);
+    const gridW = cellW * 4 + gap * 3;
+    const gridH = cellH * 4 + gap * 3;
+    const gx0 = (r.width - gridW) / 2;
+    const gy0 = Math.max(8, (avail - gridH) / 2 + 2);
+    const ix = r.left + gx0 + (cellW + gap) + cellW / 2;
+    const iy = r.top + gy0 + (cellH + gap) + cellH / 2;
+    return {
+      x: ix,
+      y: iy,
+      left: r.left + gx0,
+      right: r.left + gx0 + gridW,
+      top: r.top + gy0,
+      bottom: r.top + gy0 + gridH,
+      radius: Math.min(gridW, gridH) * 0.55,
+    };
+  }
+
   destroy(): void {
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
