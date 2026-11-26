@@ -330,6 +330,25 @@ export function burnCard(run: RunState, handIndex: number): GameEvent[] {
   return events;
 }
 
+/**
+ * Можно ли получить +1 сжигание в ночи (MN.2): 1 раз за главу, строго при `burnsLeft === 0`
+ * (анти-эксплойт +1 золота) и `night.rules.burns > 0` (защита Затмения «Безмолвие»).
+ */
+export function canExtraBurn(run: RunState): boolean {
+  const fair = run.daily || !!run.archive || !!run.challenge || !!run.tutorial;
+  const night = run.night;
+  return !fair && run.phase === 'night' && !!night && night.result === 'playing' && night.burnsLeft === 0 && night.rules.burns > 0 && run.bonusBurnAnte !== run.ante;
+}
+
+/** Добавить +1 сжигание в текущей ночи (за ролик или билет). */
+export function extraBurn(run: RunState): GameEvent[] {
+  if (!canExtraBurn(run)) throw new RuleError('nothing');
+  const night = requireNight(run);
+  night.burnsLeft += 1;
+  run.bonusBurnAnte = run.ante;
+  return [{ t: 'extraBurn', burnsLeft: night.burnsLeft }];
+}
+
 function trackStats(run: RunState, total: number, lines: number, combos: string[]): void {
   run.stats.linesIgnited += lines;
   if (lines >= 2) run.stats.crosses += 1;

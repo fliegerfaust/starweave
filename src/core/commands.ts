@@ -1,9 +1,9 @@
 import { assertNever } from './errors';
-import { burnCard, placeCard, startNight } from './night';
+import { burnCard, extraBurn, placeCard, startNight } from './night';
 import { collectReward, continueEndless, doubleReward, leaveShop, newRun, reviveNight, type NewRunOptions } from './run';
-import { choose, skipChoice } from './choices';
+import { choose, rerollGift, skipChoice } from './choices';
 import { chooseRoute, visitWonder } from './route';
-import { banishCard, buyItem, buyOmen, buyPack, fuseOmens, moveOmen, reroll, sellOmen } from './shop';
+import { banishCard, buyItem, buyOmen, buyPack, freeReroll, fuseOmens, moveOmen, reroll, sellOmen } from './shop';
 import type { GameEvent, RunState } from './types';
 
 /**
@@ -37,7 +37,13 @@ export type Command =
   | { c: 'choose'; index: number; targets?: number[]; replace?: number }
   | { c: 'skip' }
   | { c: 'banish'; card: number }
-  | { c: 'reroll' };
+  | { c: 'reroll' }
+  /** Бесплатный переброс Обсерватории за ролик/билет (MN.2, 1/главу). */
+  | { c: 'freeReroll' }
+  /** Переброс Дара ночи за ролик/билет (MN.2, 1/главу). */
+  | { c: 'rerollGift' }
+  /** +1 сжигание в ночи при 0 сжиганий (MN.2, 1/главу). */
+  | { c: 'extraBurn' };
 
 /**
  * Версия правил, под которую записан журнал. Поднимать, когда меняется исход тех же
@@ -129,6 +135,14 @@ function execute(run: RunState, cmd: Command): GameEvent[] {
     case 'reroll':
       reroll(run);
       return [];
+    case 'freeReroll':
+      freeReroll(run);
+      return [];
+    case 'rerollGift':
+      rerollGift(run);
+      return [];
+    case 'extraBurn':
+      return extraBurn(run);
     default:
       return assertNever(cmd, 'command');
   }
