@@ -295,3 +295,15 @@ export function claimAllStarPath(p: Profile, passActive: boolean): { count: numb
   }
   return { count, ticketsAdded };
 }
+
+/** На какой ступени и дорожке Звёздного пути лежит предмет косметики (`back`/`sky`/`cross`). */
+export function starPathCosmeticSource(slot: 'back' | 'sky' | 'cross', id: string): { level: number; track: 'free' | 'premium' } | null {
+  const key = `${slot}:${id}`;
+  const hasKey = (r: TierReward): boolean =>
+    r.kind === 'cosmetic' ? r.id === key : r.kind === 'bundle' ? r.items.some(hasKey) : false;
+  for (const tier of STAR_PATH_TIERS) {
+    if (hasKey(tier.free)) return { level: tier.level, track: 'free' };
+    if (hasKey(tier.premium)) return { level: tier.level, track: 'premium' };
+  }
+  return null;
+}
