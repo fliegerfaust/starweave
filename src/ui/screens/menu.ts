@@ -295,7 +295,7 @@ export class MenuScreen implements Screen {
       : primaryKind === 'tutorial' ? button(t('tut.menuButton'), () => app.runs.startTutorial(), { sub: t('tut.menuSub'), className: 'menu-primary' })
       : button(t('menu.newRun'), newRun, { className: 'menu-primary' });
     // Атлас / Магазин и Звёздный путь (SP.4, вариант 1A): после 1-го забега — равновесная пара 50/50 под главной кнопкой
-    const atlas = button(h('span.menu-atlas-label', null, [icon('astrolabe'), t('atlas.menu')]), () => void app.router.goAtlas('menu'), {
+    const atlas = button(h('span.menu-atlas-label', null, [icon('astrolabe'), seasoned ? t('atlas.menuShort') : t('atlas.menu')]), () => void app.router.goAtlas('menu'), {
       variant: 'ghost',
       className: 'menu-atlas',
       ariaLabel: (app.money.purchases.has('atlas_content') || app.money.purchases.has('atlas')) ? `${t('atlas.menu')}, ${t('atlas.menuOwned')}` : `${t('atlas.menu')}, ${t('atlas.menuSub')}`,

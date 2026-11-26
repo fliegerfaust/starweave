@@ -77,6 +77,7 @@ test('атлас: обложка, покупка, примерочная, мец
   await page.click('.atl-tab >> nth=1');
   await page.waitForSelector('.atl-stage canvas');
   await page.click('.atl-item:has-text("Комета")');
+  await page.click('.atl-cat >> nth=1');
   await page.click('.atl-item:has-text("Северное сияние")');
   await expect(page.locator('.atl-cta .atl-buy')).toContainText('Купить');
   const kept = await page.evaluate(async () => {
@@ -96,14 +97,15 @@ test('атлас: обложка, покупка, примерочная, мец
   await page.waitForTimeout(800);
   await shot(page, '24-look');
 
-  // Поддержать: набор мецената
+  // Билеты и поддержка
   await page.click('.atl-tab >> nth=2');
-  await page.waitForSelector('.hero-support canvas');
+  await page.waitForSelector('.atl-ticket-head');
   await fits(page, '.atlas');
   await shot(page, '25-patron');
   await page.click('.atl-tab >> nth=0');
   await page.waitForSelector('.hero-atlas');
 
+  await page.click('.atl-bundle-row:has-text("Звёздный атлас")');
   await page.click('.atl-buy');
   await page.waitForSelector('[data-r="paid"]');
   await page.evaluate(() => document.querySelector<HTMLElement>('[data-r]')!.parentElement!.parentElement!.style.setProperty('visibility', 'hidden'));
@@ -112,7 +114,7 @@ test('атлас: обложка, покупка, примерочная, мец
   await page.evaluate(() => document.querySelector<HTMLElement>('[data-r]')!.parentElement!.parentElement!.style.removeProperty('visibility'));
   await page.click('[data-r="paid"]');
   await page.waitForSelector('.atl-owned');
-  expect(await page.evaluate(() => (window as unknown as W).starweave.money.purchases.has('atlas'))).toBe(true);
+  expect(await page.evaluate(() => (window as unknown as W).starweave.money.purchases.has('atlas_content'))).toBe(true);
   // Тост исчезает через ~2 с
   await page.waitForFunction(() => !document.querySelector('.toast'), null, { timeout: 5000 });
   await expect(page.locator('.atl-two .btn').nth(1)).toHaveText(/Астролябия/);

@@ -823,6 +823,7 @@ export const en: Dict = {
     menu: 'Star Atlas',
     menuSub: 'challenge archive · new sky',
     menuOwned: 'unlocked',
+    menuShort: 'Shop',
     title: 'Star Atlas',
     tabs: { atlas: 'Bundles', look: 'Look', support: 'Tickets' } as Record<string, string>,
     catBack: 'Backs',

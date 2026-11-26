@@ -2602,21 +2602,21 @@ body.scoring :is(.coach, .coach-ring, .coach-thread) { opacity: 0; pointer-event
   .atl-back-lbl { display: none; }
 }
 
-.atl-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 18px; align-content: start; margin-inline: -4px; padding: 0 4px 14px;
+.atl-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-auto-rows: max-content; gap: 18px; align-content: start; margin-inline: -4px; padding: 0 4px 14px;
   -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); }
 .atl-right { display: grid; gap: 12px; align-content: start; min-width: 0; }
 .atl-section { margin: 0; display: flex; align-items: center; gap: 10px; font: 400 13px/1 var(--font-display); letter-spacing: 0.24em; text-transform: uppercase; color: var(--gold-hi); }
 .atl-section::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--hair), transparent); }
 
 /* Обложка */
-.atl-hero { position: relative; border-radius: 22px; overflow: hidden; clip-path: inset(0 round 22px); min-height: 260px; display: grid; align-content: end; justify-items: center; padding: 0 18px 16px; isolation: isolate;
+.atl-hero { position: relative; border-radius: 22px; overflow: hidden; clip-path: inset(0 round 22px); min-height: 260px; display: grid; align-content: end; justify-items: center; padding: 12px 18px 16px; isolation: isolate;
   box-shadow: inset 0 0 0 1px rgb(var(--gold-rgb) / 0.35), 0 24px 50px -24px rgb(0 0 0 / 0.9); }
 .atl-hero > .preview-stage { position: absolute; inset: 0; z-index: -2; }
 .atl-hero::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(70% 55% at 50% 38%, transparent, rgb(6 6 22 / 0.35) 60%, rgb(6 6 22 / 0.85)), linear-gradient(0deg, rgb(6 6 22 / 0.92), transparent 55%); }
 /* Небесная сетка атласа — поверх неба */
 .hero-atlas::after { content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0.35; pointer-events: none;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 260' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='%23f6c25b' stroke-width='.6' stroke-opacity='.7'%3E%3Cpath d='M0 40Q150 14 300 40M0 80Q150 54 300 80M0 120Q150 94 300 120M0 160Q150 134 300 160M0 200Q150 174 300 200'/%3E%3Cpath d='M50 0Q35 130 50 260M100 0Q93 130 100 260M150 0V260M200 0Q208 130 200 260M250 0Q265 130 250 260'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat; }
-.atl-stack { --bw: 104px; --fw: 84px; position: relative; width: 180px; height: 170px; margin-top: 18px; }
+.atl-stack { --bw: 104px; --fw: 84px; position: relative; width: 180px; height: 192px; margin-top: 10px; }
 .atl-stack canvas { position: absolute; left: 50%; bottom: 0; height: auto !important; transform-origin: 50% 120%; }
 .atl-stack .atl-face { width: var(--fw) !important; margin-left: calc(var(--fw) / -2); transform: rotate(var(--r)) translateY(-8px);
   animation: atl-fan 0.95s cubic-bezier(.22,1.15,.36,1) var(--d) both, atl-bob 5.6s ease-in-out calc(1.1s + var(--d) * 5) infinite; }
@@ -2639,7 +2639,7 @@ body.scoring :is(.coach, .coach-ring, .coach-thread) { opacity: 0; pointer-event
   background: radial-gradient(closest-side, rgb(var(--gold-rgb) / 0.75), rgb(var(--gold-rgb) / 0.26) 48%, transparent); animation: atl-breathe 4.8s ease-in-out 1s infinite both; }
 .hero-support .atl-stack::before { background: radial-gradient(closest-side, rgb(255 214 140 / 0.7), rgb(var(--gold-rgb) / 0.26) 48%, transparent); }
 @keyframes atl-breathe { 0%, 100% { opacity: 0.45; scale: 0.9; } 50% { opacity: 1; scale: 1.06; } }
-.atl-stack .atl-glint { position: absolute; display: block; left: 50%; bottom: 0; height: calc(var(--bw) * var(--gh, 1.77)); z-index: 3; pointer-events: none; mix-blend-mode: screen;
+.atl-stack .atl-glint { position: absolute; display: block; left: 50%; bottom: 0; height: min(calc(var(--bw) * 1.4), 100%); z-index: 3; pointer-events: none; mix-blend-mode: screen;
   -webkit-mask: var(--m) center / 100% 100% no-repeat; mask: var(--m) center / 100% 100% no-repeat;
   background: linear-gradient(110deg, transparent 42%, rgb(255 244 214 / 0.6) 50%, transparent 58%) 100% 0 / 300% 100% no-repeat;
   animation: atl-rise 0.8s cubic-bezier(.16,1,.3,1) both, atl-hover 6s ease-in-out 1.4s infinite, atl-glint 7s ease-in-out 2.2s infinite; }
@@ -2676,7 +2676,9 @@ body.scoring :is(.coach, .coach-ring, .coach-thread) { opacity: 0; pointer-event
 /* Кнопка внизу */
 .atl-cta { flex: none; display: grid; gap: 8px; padding-top: 10px; box-shadow: inset 0 1px 0 var(--hair); }
 .atl-cta .btn { width: 100%; min-height: 56px; white-space: nowrap; }
-.atl-cta .btn-primary { font-size: 17px; overflow: hidden; position: relative; box-shadow: 0 0 0 1px rgba(255, 230, 160, 0.5) inset, 0 6px 14px -8px rgb(var(--gold-rgb) / 0.45), 0 2px 5px rgb(0 0 0 / 0.35); }
+.atl-cta .btn-primary { font-size: clamp(13px, 3.4vw, 16px); padding-inline: 12px; overflow: hidden; position: relative; box-shadow: 0 0 0 1px rgba(255, 230, 160, 0.5) inset, 0 6px 14px -8px rgb(var(--gold-rgb) / 0.45), 0 2px 5px rgb(0 0 0 / 0.35); }
+.atl-cta .btn .btn-row { max-width: 100%; gap: 6px; }
+.atl-cta .btn .btn-row > :first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* Блик по золотой кнопке — один раз при входе */
 .atl-cta .btn-primary:not(:disabled)::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
   background: linear-gradient(100deg, transparent 40%, rgb(255 255 255 / 0.55) 50%, transparent 60%) 100% 0 / 300% 100% no-repeat; animation: atl-shine 1.4s 0.9s ease-out both; }
@@ -2753,7 +2755,7 @@ body.scoring :is(.coach, .coach-ring, .coach-thread) { opacity: 0; pointer-event
 /* ПК: собранный блок по центру, обложка слева, кнопка — пилюлей под содержимым */
 @media (min-width: 900px) and (min-height: 600px) {
   .atlas { max-width: 1060px; padding: calc(28px + var(--safe-top)) 40px calc(28px + var(--safe-bottom)); gap: 18px; justify-content: safe center; }
-  .atl-body { flex: 0 1 auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: center; -webkit-mask-image: none; mask-image: none; padding-bottom: 0; }
+  .atl-body { flex: 0 1 auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: auto; gap: 32px; align-items: center; -webkit-mask-image: none; mask-image: none; padding-bottom: 0; }
   /* Невысокое окно ПК (например 1080×607): обложка ужимается, а не уходит под кнопку */
   .atl-hero { min-height: clamp(290px, calc(100dvh - 300px), 470px); }
   .atl-stack { --bw: 150px; --fw: 120px; width: 260px; height: 260px; }
@@ -2779,7 +2781,7 @@ body.scoring :is(.coach, .coach-ring, .coach-thread) { opacity: 0; pointer-event
   .atl-tabs { grid-column: 3; grid-row: 1; justify-self: end; box-shadow: none; padding: 0; }
   .atl-tab { min-height: 44px; padding: 0 10px; }
   .atl-tab.on::after { left: 10px; right: 10px; }
-  .atl-body { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); gap: 10px 22px; align-items: start; }
+  .atl-body { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); grid-auto-rows: auto; gap: 10px 22px; align-items: start; }
   .atl-hero { align-content: center; padding: 8px; min-height: 0; height: 210px; position: sticky; top: 0; }
   .atl-stack { --bw: 78px; --fw: 62px; width: 170px; height: 150px; margin: 0 auto; }
   .atl-title, .atl-sub { display: none; }
@@ -2790,7 +2792,7 @@ body.scoring :is(.coach, .coach-ring, .coach-thread) { opacity: 0; pointer-event
   .tab-look .look-body .atl-right { overflow: visible; padding: 0; margin: 0; -webkit-mask-image: none; mask-image: none; }
   .look-left { position: sticky; top: 0; align-self: start; }
   .atl-stage { height: 200px; }
-  .atl-cta { grid-template-columns: minmax(0, 1fr) minmax(0, 340px); align-items: center; padding-top: 6px; }
+  .atl-cta { grid-template-columns: minmax(0, 1fr) minmax(0, 390px); align-items: center; padding-top: 6px; }
   .atl-cta .btn { min-height: 48px; grid-column: 2; grid-row: 1; }
   .atl-cta > :not(.btn) { grid-row: 1; }
   .atl-promise { text-align: left; }
@@ -3738,7 +3740,7 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
 /* ─── Звёздный путь, Задания и Серия 7 дней (SP.4) ───────────────────────── */
 .menu-main-pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
   width: 100%;
   max-width: var(--menu-btn-w, 340px);
@@ -3747,6 +3749,17 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
   width: 100%;
   min-width: 0;
   padding-inline: 10px;
+  font-size: 13px;
+}
+.menu-main-pair .menu-atlas-label {
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+}
+.menu-main-pair .menu-atlas .icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
 }
 .menu-path {
   position: relative;
@@ -3774,10 +3787,11 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
 .sp-spark {
   display: inline-flex;
   color: var(--gold);
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
 }
-.sp-spark svg { width: 14px; height: 14px; }
+.sp-spark svg { width: 12px; height: 12px; }
 
 /* Итоги забега: блок прогресса (вариант 2A) и 1-строчная сводка на <=700px */
 .over-progress {
@@ -3845,8 +3859,9 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
 }
 
 /* Единое окно «Звёздный путь и Задания» */
-.modal.sp-modal { width: min(860px, calc(100vw - 24px)); max-height: min(86vh, 660px); }
-.sp-root { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.modal-panel.sp-modal { width: min(860px, calc(100vw - 24px)); max-height: min(86vh, 660px); display: flex; flex-direction: column; overflow: hidden; }
+.sp-root { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.sp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .sp-head { display: grid; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid rgb(var(--gold-rgb) / 0.2); }
 .sp-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .sp-tab {

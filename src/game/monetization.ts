@@ -1,5 +1,5 @@
 import { setCardBack } from '@/art/card';
-import { SKY_THEMES, isFreeCosmetic, skyTheme } from '@/art/cosmetics';
+import { SKY_THEMES, crossEffect, isFreeCosmetic, skyTheme } from '@/art/cosmetics';
 import { track } from '@/analytics';
 import { grantTickets, spendTicket } from '@/meta/profile';
 import type { AdOutcome, Platform, PurchaseResult } from '@/platform';
@@ -103,6 +103,8 @@ export class Monetization {
     setCardBack(back);
     const sky = this.canWear('sky', settings.skyTheme) ? settings.skyTheme : 'night';
     this.app.svc.starfield.setTheme(sky, skyTheme(sky).palette, SKY_THEMES.findIndex((t) => t.id === sky));
+    const cross = this.canWear('cross', settings.crossEffect) ? settings.crossEffect : 'classic';
+    this.app.svc.world.res.crossEffect = crossEffect(cross);
   }
 
   /** Купленный no_ads (или старый atlas) убирает межстраничную рекламу. */

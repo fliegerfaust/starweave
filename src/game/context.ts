@@ -35,6 +35,8 @@ export interface Resources {
   /** Слой шейдеров; нет слоя — эффекты прежние. */
   gl: GlFx | null;
   impact: ImpactKind;
+  /** Выбранная Вспышка Креста (MN.4 / SP.2: цвета волны и искр при Кресте). */
+  crossEffect: { primary: string; secondary: string };
 }
 
 export type GameWorld = World<Resources>;
