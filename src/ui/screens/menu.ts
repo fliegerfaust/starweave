@@ -2,8 +2,8 @@ import { SKY_FIGURES, shuffledFigures, starRadius, type SkyFigure } from '@/art/
 import { SKY_LIST } from '@/core/content/skies';
 import type { App, Screen } from '@/game/app';
 import { dailyNumber, dailyTaken, isUnlocked, todayKey } from '@/meta/profile';
-import { ensureDailyQuests, unclaimedQuestsCount } from '@/meta/quests';
-import { hasStarPass, starPathProgress, unclaimedStarPathCount } from '@/meta/star-path';
+import { ensureDailyQuests, questDef, unclaimedQuestsCount } from '@/meta/quests';
+import { ensureStarPath, hasStarPass, starPathProgress, unclaimedStarPathCount } from '@/meta/star-path';
 import { canClaimStreakToday } from '@/meta/streak';
 import { dict, named, num, t } from '@/i18n';
 import { track } from '@/analytics';
@@ -11,6 +11,7 @@ import { h } from '../dom';
 import { icon, type IconName } from '../icons';
 import { findShelf } from '../find-shelf';
 import { hallPride, markHallSeen } from '../hall-entry';
+import { featuredStarPathReward, rewardLabel, rewardThumb } from '../reward-thumb';
 import { button, modal } from '../widgets';
 import { cardThumb, confirmNewRun, showCollection, showHelp, showSettings } from './common';
 import type { Card, Glyph, Suit } from '@/core/types';
@@ -75,6 +76,7 @@ export class MenuScreen implements Screen {
   private plate!: HTMLElement;
   private nav!: HTMLElement;
   private foot!: HTMLElement;
+  private wing!: HTMLElement;
   private timers: number[] = [];
   private resize: ResizeObserver | null = null;
   private queue: SkyFigure[] = [];
@@ -101,8 +103,9 @@ export class MenuScreen implements Screen {
     this.plate = h('header.menu-plate');
     this.nav = h('nav.menu-buttons', { attrs: { 'aria-label': t('game.title') } });
     this.foot = h('div.menu-foot');
+    this.wing = h('aside.menu-wing', { attrs: { 'aria-label': t('sp.title') } });
     this.scroller = h('div.menu', null, [this.scope, this.plate, this.nav, this.foot]);
-    this.el = h(`div.observatory${domeOpened || calm ? '.open' : ''}${calm ? '.still' : ''}`, null, [this.dome, ...shutters, this.scroller]);
+    this.el = h(`div.observatory${domeOpened || calm ? '.open' : ''}${calm ? '.still' : ''}`, null, [this.dome, ...shutters, this.scroller, this.wing]);
     root.append(this.el);
     this.render();
     this.drawDome();
@@ -294,36 +297,98 @@ export class MenuScreen implements Screen {
       primaryKind === 'continue' ? button(t('menu.continue'), () => void app.router.route(), { className: 'menu-primary' })
       : primaryKind === 'tutorial' ? button(t('tut.menuButton'), () => app.runs.startTutorial(), { sub: t('tut.menuSub'), className: 'menu-primary' })
       : button(t('menu.newRun'), newRun, { className: 'menu-primary' });
-    // Атлас / Магазин и Звёздный путь (SP.4, вариант 1A): после 1-го забега — равновесная пара 50/50 под главной кнопкой
-    const atlas = button(h('span.menu-atlas-label', null, [icon('astrolabe'), seasoned ? t('atlas.menuShort') : t('atlas.menu')]), () => void app.router.goAtlas('menu'), {
+    // Звёздный атлас — спокойная кнопка под главной
+    const atlas = button(h('span.menu-atlas-label', null, [icon('astrolabe'), t('atlas.menu')]), () => void app.router.goAtlas('menu'), {
       variant: 'ghost',
       className: 'menu-atlas',
       ariaLabel: (app.money.purchases.has('atlas_content') || app.money.purchases.has('atlas')) ? `${t('atlas.menu')}, ${t('atlas.menuOwned')}` : `${t('atlas.menu')}, ${t('atlas.menuSub')}`,
     });
-    let secondRow: HTMLElement = atlas;
-    if (seasoned) {
-      ensureDailyQuests(app.profile, undefined, hasStarPass(app.profile, app.money.purchases.owned));
-      const prog = starPathProgress(app.profile.starPath?.xp ?? 0);
-      const pathReady = unclaimedStarPathCount(app.profile, hasStarPass(app.profile, app.money.purchases.owned)) > 0;
-      const questReady = unclaimedQuestsCount(app.profile) > 0 || canClaimStreakToday(app.profile);
-      const anyReady = pathReady || questReady;
-      const pathBtn = h(`button.btn.ghost.menu-atlas.menu-path${anyReady ? '.is-new' : ''}`, {
-        type: 'button',
-        attrs: { 'aria-label': anyReady ? t('sp.entryReward') : t('sp.entry', { lvl: prog.level }) },
-      }, [
-        h('span.menu-atlas-label', null, [
-          icon('path'),
-          anyReady ? t('sp.entryReward') : t('sp.entry', { lvl: prog.level }),
-          anyReady ? h('span.sp-spark', { attrs: { 'aria-hidden': 'true' } }, icon('star')) : null,
+
+    // Звёздный путь (Battle Pass, SP.5): виден сразу на Главной — на ПК/Пикабу в «Крыле купола»,
+    // на телефоне компактной строкой над главной кнопкой (выбор Дениса: «Крыло купола + строка»)
+    const passOn = hasStarPass(app.profile, app.money.purchases.owned);
+    const { state: qState } = ensureDailyQuests(app.profile, undefined, passOn);
+    const sp = ensureStarPath(app.profile);
+    const prog = starPathProgress(sp.xp);
+    const pathReady = unclaimedStarPathCount(app.profile, passOn);
+    const questReady = unclaimedQuestsCount(app.profile) + (canClaimStreakToday(app.profile) ? 1 : 0);
+    const totalReady = pathReady + questReady;
+    const pct = Math.round(prog.ratio * 100);
+    const feat = featuredStarPathReward(app.profile, passOn);
+    const openBp = () => {
+      app.svc.audio.click();
+      void this.openStarPath(questReady > 0 && pathReady === 0 ? 'quests' : 'path');
+    };
+
+    const mobileBp = h(`button.menu-bp-row.menu-path${totalReady > 0 ? '.is-new' : ''}`, {
+      type: 'button',
+      attrs: { 'aria-label': totalReady > 0 ? t('sp.claimRewardBtn', { n: totalReady }) : t('sp.openPathBtn') },
+    }, [
+      h('span.bp-badge-lvl', null, [h('small', null, t('sp.lvlShort')), h('b', null, String(prog.level))]),
+      h('span.bp-mid', null, [
+        h('span.bp-mid-top', null, h('b', null, t('sp.title'))),
+        h('span.bp-bar', { attrs: { 'aria-hidden': 'true' } }, h('i', { style: { width: `${pct}%` } })),
+        h('span.bp-mid-foot', null, [
+          h('span.bp-season-tag', null, t('sp.season')),
+          h('span.bp-ray-count', null, [icon('ray', 'icon icon-ray'), `${num(prog.inLevel)} / ${num(prog.needed)}`]),
         ]),
-        h('span.menu-path-bar', { attrs: { 'aria-hidden': 'true' } }, h('i', { style: { width: `${Math.round(prog.ratio * 100)}%` } })),
-      ]);
-      pathBtn.addEventListener('click', () => {
-        app.svc.audio.click();
-        void this.openStarPath(questReady && !pathReady ? 'quests' : 'path');
-      });
-      secondRow = h('div.menu-main-pair', null, [pathBtn, atlas]);
-    }
+      ]),
+      totalReady > 0
+        ? h('span.bp-claim-tag', null, t('sp.claimShort', { n: totalReady }))
+        : h('span.bp-next-mini', null, [rewardThumb(feat.reward, 32), h('span', null, t('sp.lvl', { n: feat.level }))]),
+    ]);
+    mobileBp.addEventListener('click', openBp);
+
+    const activeQuest = qState.quests.find((q) => !q.claimed) ?? qState.quests[0];
+    const qDef = activeQuest ? questDef(activeQuest.id) : null;
+    const wingQuest = activeQuest && qDef
+      ? h('div.wing-quest', null, [
+          h('div.wing-quest-top', null, [
+            h('b', null, dict().sp.quest[activeQuest.id] ?? activeQuest.id),
+            h('span.wing-quest-rew', null, [icon('ray', 'icon icon-ray'), `+${qDef.rays}`]),
+          ]),
+          h('div.bp-bar', { attrs: { 'aria-hidden': 'true' } }, h('i', { style: { width: `${Math.min(100, Math.round((activeQuest.progress / qDef.target) * 100))}%` } })),
+        ])
+      : null;
+
+    const wingCta = button(
+      h('span.btn-row', null, [
+        h('span', null, totalReady > 0 ? t('sp.claimRewardBtn', { n: totalReady }) : t('sp.openPathBtn')),
+        icon('chevron'),
+      ]),
+      openBp,
+      { variant: totalReady > 0 ? 'primary' : 'secondary', className: 'wing-cta menu-path' },
+    );
+
+    const wingParts: (HTMLElement | null)[] = [
+      h('div.wing-kicker', null, [
+        h('span', null, t('sp.season')),
+        passOn ? h('span.wing-pass-pill', null, t('sp.passActive')) : h('span', null, t('sp.tiersCount')),
+      ]),
+      h('div.wing-head-row', null, [
+        h('span.bp-badge-lvl', null, [h('small', null, t('sp.lvlShort')), h('b', null, String(prog.level))]),
+        h('div.wing-head-txt', null, [
+          h('h2', null, t('sp.title')),
+          h('span.bp-ray-count', null, [
+            icon('ray', 'icon icon-ray'),
+            t('sp.raysToNext', { cur: num(prog.inLevel), need: num(prog.needed), next: prog.level + 1 }),
+          ]),
+        ]),
+      ]),
+      h('div.bp-bar', { attrs: { 'aria-hidden': 'true' } }, h('i', { style: { width: `${pct}%` } })),
+      h(`div.wing-next${totalReady > 0 ? '.is-ready' : ''}`, null, [
+        rewardThumb(feat.reward, 38),
+        h('div.wing-next-txt', null, [
+          h('small', null, feat.ready ? t('sp.readyReward', { n: Math.max(1, pathReady) }) : t('sp.nextReward', { n: feat.level })),
+          h('b', null, rewardLabel(feat.reward)),
+        ]),
+      ]),
+      wingQuest ? h('div.wing-sep') : null,
+      wingQuest,
+      wingCta,
+    ];
+    this.wing.replaceChildren(...wingParts.filter((x): x is HTMLElement => x !== null));
+
     const lite = (name: IconName, label: string, onClick: () => void, opts: { disabled?: boolean; title?: string } = {}) => {
       const b = h('button.menu-lite', { type: 'button', title: opts.title ?? '' }, [icon(name), label]);
       b.disabled = !!opts.disabled;
@@ -336,14 +401,14 @@ export class MenuScreen implements Screen {
     };
     const pair = h('div.menu-pair', null, [
       primaryKind !== 'newRun' ? lite('play', t('menu.newRun'), newRun) : null,
-      lite('daily', dailyDone ? t('menu.dailyDone') : t('menu.daily'), daily, { disabled: dailyDone, title: `№ ${dailyNumber()} · ${humanDate(todayKey())}` }),
+      lite('daily', dailyDone ? t('menu.dailyDone') : t('menu.daily'), daily, { disabled: dailyDone, title: `№ ${dailyNumber()}, ${humanDate(todayKey())}` }),
     ]);
     const handle = h('button.menu-handle', { type: 'button', attrs: { 'aria-haspopup': 'dialog', 'aria-label': t('menu.libraryOpen') } }, t('menu.library'));
     handle.addEventListener('click', () => {
       app.svc.audio.click();
       this.openLibrary();
     });
-    this.nav.replaceChildren(primary, secondRow, pair, handle);
+    this.nav.replaceChildren(mobileBp, primary, atlas, pair, handle);
     this.foot.replaceChildren(...[this.homeHint()].filter((x): x is HTMLElement => !!x));
   }
 

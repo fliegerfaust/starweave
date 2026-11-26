@@ -38,12 +38,28 @@ test('Звёздный путь и Задания: 2 вкладки, восст�
   });
 
   await page.goto('/?review=1');
-  await page.waitForSelector('.menu-path');
+  const entry = page.locator('.menu-path >> visible=true').first();
+  await expect(entry).toBeVisible();
+  await page.screenshot({ path: `e2e-results/${test.info().project.name}/30-home-battlepass.png` });
 
-  // Открываем «Звёздный путь» из главной (вариант 1A)
-  await page.click('.menu-path');
+  // Открываем «Звёздный путь» из главной (Крыло купола на ПК/Пикабу или строка на телефоне)
+  await entry.click();
   await page.waitForSelector('.sp-modal');
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity), null, { timeout: 6000 });
+
+  // Проверяем наличие рисованных миниатюр, шпаргалки «Откуда Лучи?» и отсутствие средних точек ·
+  await expect(page.locator('.sp-cell .sp-thumb').first()).toBeVisible();
+  await expect(page.locator('.sp-milestone')).toBeVisible();
+  await page.screenshot({ path: `e2e-results/${test.info().project.name}/31-star-path-aaa.png` });
+  await page.click('.sp-rays-help-btn');
+  await expect(page.locator('.sp-rays-card')).toBeVisible();
+  await page.screenshot({ path: `e2e-results/${test.info().project.name}/31b-star-path-help.png` });
+  await page.click('.sp-rays-help-btn');
+
+  const dots = await page.evaluate(() =>
+    [...document.querySelectorAll('.sp-modal *')].filter((e) => !e.childElementCount && e.textContent?.includes('·')).map((e) => e.textContent?.trim()),
+  );
+  expect(dots, 'никаких средних точек · в окне Звёздного пути').toEqual([]);
 
   // Вкладка «Звёздный путь»: проверяем отсутствие горизонтального переполнения и обрезки в шапке/подвале
   const pathCheck = await page.evaluate(() => {
@@ -52,7 +68,7 @@ test('Звёздный путь и Задания: 2 вкладки, восст�
   });
   expect(pathCheck.scrollW).toBeLessThanOrEqual(pathCheck.w + 1);
   const auditPath = ((await page.evaluate(FIT_AUDIT)) as string[]).filter(
-    (p) => !p.includes('canvas') && !p.includes('за экраном') && !p.includes('sp-cell') && !p.includes('sp-node') && !p.includes('sp-tier') && !p.includes('sp-track-list') && !p.includes('sp-body') && !p.includes('sp-modal'),
+    (p) => !p.includes('canvas') && !p.includes('за экраном') && !p.includes('sp-cell') && !p.includes('sp-node') && !p.includes('sp-tier') && !p.includes('sp-track-list') && !p.includes('sp-body') && !p.includes('sp-modal') && !p.includes('sp-thumb'),
   );
   expect(auditPath).toEqual([]);
 

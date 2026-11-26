@@ -440,7 +440,7 @@ export class AtlasScreen implements Screen {
     const items = dict().atlas.bundleParts.star_pass ?? [];
     const boost = h('div.atl-parts-v2.single', null, items.map(([head, text]) =>
       h('div.atl-part-v2', null, [
-        h('span.atl-part-art', { attrs: { 'aria-hidden': 'true' } }, icon('path')),
+        h('span.atl-part-art', { attrs: { 'aria-hidden': 'true' } }, icon('ray', 'icon icon-ray')),
         h('div.atl-part-txt', null, [
           h('b', null, head),
           h('p', null, rich(text)),
