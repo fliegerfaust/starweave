@@ -32,7 +32,8 @@ import {
 import { h } from '../dom';
 import { icon } from '../icons';
 import { nextMajorStarPathTier, rewardLabel, rewardThumb } from '../reward-thumb';
-import { button, modal, toast } from '../widgets';
+import { playClaimCeremony, pointOf, uiRaysFlight, uiTapBurst } from '../ui-fx';
+import { button, modal } from '../widgets';
 
 /**
  * Окно «Звёздный путь» (AAA Battle Pass, SP.5):
@@ -91,6 +92,7 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
       b.addEventListener('click', () => {
         if (tab === id) return;
         app.svc.audio.click();
+        uiTapBurst(app, b, { radius: 42, sparks: 12 });
         tab = id;
         renderAll();
       });
@@ -119,6 +121,7 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
     }, [icon('help'), h('span', null, t('sp.raysHelpBtn'))]);
     helpBtn.addEventListener('click', () => {
       app.svc.audio.click();
+      uiTapBurst(app, helpBtn, { radius: 40, sparks: 12 });
       showRaysHelp = !showRaysHelp;
       renderHeader();
     });
@@ -191,9 +194,15 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
           if (!out.claimed) return;
           track('pass_claim', { level, track: lane, reward: reward.kind });
           if (out.ticketsAdded > 0) track('ticket_earn', { source: `path:${level}:${lane}`, count: out.ticketsAdded, balance: app.money.tickets });
-          app.svc.audio.bell(5);
           app.runs.persistProfile(out.ticketsAdded > 0);
-          toast(label, 'info');
+          const isMajor = reward.kind === 'sky' || reward.kind === 'bundle' || reward.kind === 'perk';
+          void playClaimCeremony(app, {
+            kicker: t('sp.rewardClaimedKicker'),
+            title: label,
+            thumbs: [rewardThumb(reward, 88)],
+            fromEl: b,
+            major: isMajor,
+          });
           renderAll();
         });
         return b;
@@ -247,6 +256,7 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
     ]);
     milestone.addEventListener('click', () => {
       app.svc.audio.click();
+      uiTapBurst(app, milestone, { radius: 54, sparks: 18 });
       list.querySelector<HTMLElement>(`[data-lvl="${ms.level}"]`)?.scrollIntoView({
         block: 'nearest',
         inline: 'center',
@@ -264,16 +274,31 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
     const readyTotal = unclaimedStarPathCount(p, active);
     const acts: HTMLElement[] = [];
     if (readyTotal >= 1) {
-      acts.push(button(t('sp.claimAll', { n: readyTotal }), () => {
+      const claimAllBtn = button(t('sp.claimAll', { n: readyTotal }), () => {
+        const previewRewards: TierReward[] = [];
+        for (const tr of STAR_PATH_TIERS) {
+          if (tr.level > prog.level) break;
+          if (!sp.claimedFree.includes(tr.level)) previewRewards.push(tr.free);
+          if (active && !sp.claimedPremium.includes(tr.level)) previewRewards.push(tr.premium);
+        }
         const res = claimAllStarPath(p, active);
         if (!res.count) return;
         track('pass_claim', { level: prog.level, track: active ? 'premium' : 'free', reward: `batch:${res.count}` });
         if (res.ticketsAdded > 0) track('ticket_earn', { source: 'path:batch', count: res.ticketsAdded, balance: app.money.tickets });
-        app.svc.audio.bell(6);
         app.runs.persistProfile(res.ticketsAdded > 0);
-        toast(t('sp.claimAll', { n: res.count }), 'info');
+        const thumbs = (previewRewards.length ? previewRewards : [{ kind: 'tickets' as const, count: Math.max(1, res.ticketsAdded) }])
+          .slice(0, 4)
+          .map((rw) => rewardThumb(rw, 72));
+        void playClaimCeremony(app, {
+          kicker: t('sp.rewardClaimedKicker'),
+          title: t('sp.rewardsBatchTitle', { n: res.count }),
+          thumbs,
+          fromEl: claimAllBtn,
+          major: true,
+        });
         renderAll();
-      }));
+      });
+      acts.push(claimAllBtn);
     }
     if (!active) {
       const passLabel = prog.level > 0
@@ -333,15 +358,29 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
       }
     }
     if (streakClaimable) {
-      streakActs.push(button(t('sp.streakClaim', { n: activeDay }), () => {
+      const claimStreakBtn = button(t('sp.streakClaim', { n: activeDay }), () => {
+        const origin = pointOf(claimStreakBtn);
+        const beforeLvl = starPathProgress(ensureStarPath(p).xp).level;
         const res = claimStreakToday(p, { passActive: active });
         if (!res.ok) return;
+        const afterLvl = starPathProgress(ensureStarPath(p).xp).level;
         track('streak_claim', { day: res.day, rays: res.raysAdded, tickets: res.ticketsAdded });
         if (res.ticketsAdded > 0) track('ticket_earn', { source: `streak:${res.day}`, count: res.ticketsAdded, balance: app.money.tickets });
         app.svc.audio.bell(5);
         app.runs.persistProfile(res.ticketsAdded > 0);
         renderAll();
-      }));
+        const bar = head.querySelector<HTMLElement>('.sp-bar');
+        if (res.raysAdded > 0) uiRaysFlight(app, origin, bar, { rays: res.raysAdded, leveledUp: afterLvl > beforeLvl });
+        if (res.ticketsAdded > 0) {
+          void playClaimCeremony(app, {
+            kicker: t('sp.streakDone', { n: res.day }),
+            title: rewardLabel({ kind: 'tickets', count: res.ticketsAdded }),
+            thumbs: [rewardThumb({ kind: 'tickets', count: res.ticketsAdded }, 84)],
+            fromEl: origin,
+          });
+        }
+      });
+      streakActs.push(claimStreakBtn);
     }
 
     const shieldLine = h('p.sp-shield', null, [
@@ -369,27 +408,35 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
             t('sp.doubleQuest', { n: def.rays * 2 }),
           ]);
           b2.addEventListener('click', async () => {
+            const origin = pointOf(b2);
             b2.disabled = true;
             const ok = await claimMetaReward(app, 'quest_double');
             if (!ok) {
               b2.disabled = false;
               return;
             }
+            const beforeLvl = starPathProgress(ensureStarPath(p).xp).level;
             const qRes = claimDailyQuest(p, idx, { doubled: true, passActive: active });
+            const afterLvl = starPathProgress(ensureStarPath(p).xp).level;
             track('quest_claim', { id: item.id, rays: qRes.raysAdded, doubled: true });
             app.svc.audio.bell(6);
             app.runs.persistProfile(true);
             renderAll();
+            uiRaysFlight(app, origin, head.querySelector<HTMLElement>('.sp-bar'), { rays: qRes.raysAdded, leveledUp: afterLvl > beforeLvl });
           });
           right.push(b2);
         }
         const b1 = h('button.sp-qbtn.claim', { type: 'button' }, [icon('ray', 'icon icon-ray'), `${t('sp.claim')} +${def.rays}`]);
         b1.addEventListener('click', () => {
+          const origin = pointOf(b1);
+          const beforeLvl = starPathProgress(ensureStarPath(p).xp).level;
           const qRes = claimDailyQuest(p, idx, { passActive: active });
+          const afterLvl = starPathProgress(ensureStarPath(p).xp).level;
           track('quest_claim', { id: item.id, rays: qRes.raysAdded, doubled: false });
           app.svc.audio.bell(5);
           app.runs.persistProfile();
           renderAll();
+          uiRaysFlight(app, origin, head.querySelector<HTMLElement>('.sp-bar'), { rays: qRes.raysAdded, leveledUp: afterLvl > beforeLvl });
         });
         right.push(b1);
       } else {
@@ -399,6 +446,7 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
           sw.addEventListener('click', () => {
             if (!rerollDailyQuest(p, idx)) return;
             app.svc.audio.click();
+            uiTapBurst(app, sw, { radius: 38, sparks: 12 });
             app.runs.persistProfile();
             renderAll();
           });

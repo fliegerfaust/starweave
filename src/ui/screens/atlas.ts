@@ -22,7 +22,9 @@ import { PRODUCT_BY_ID, productForCosmetic } from '@/store/catalog';
 import { canvasImg, dpr, h } from '../dom';
 import { icon } from '../icons';
 import { PreviewStage, drawCrossSwatchCanvas } from '../preview-stage';
+import { rewardThumb } from '../reward-thumb';
 import { rich } from '../rich';
+import { playClaimCeremony, pointOf, uiCrossImpact, uiTapBurst, uiWearBurst } from '../ui-fx';
 import { button, toast } from '../widgets';
 import { confirmNewRun } from './common';
 
@@ -221,7 +223,11 @@ export class AtlasScreen implements Screen {
         tabIndex: on ? 0 : -1,
         attrs: { role: 'tab', 'aria-selected': String(on) },
       }, dict().atlas.tabs[id]!);
-      b.addEventListener('click', () => this.openTab(id));
+      b.addEventListener('click', () => {
+        if (this.tab === id) return;
+        uiTapBurst(this.app, b, { radius: 42, sparks: 12 });
+        this.openTab(id);
+      });
       b.addEventListener('keydown', (e) => {
         const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
         if (!step) return;
@@ -309,7 +315,13 @@ export class AtlasScreen implements Screen {
         if (this.selectedBundle === id) return;
         this.selectedBundle = id;
         this.app.svc.audio.click();
+        uiTapBurst(this.app, btn, { radius: 44, sparks: 14 });
         this.render();
+        const right = this.el.querySelector<HTMLElement>('.atl-right');
+        if (right) {
+          right.classList.add('fx-swap');
+          window.setTimeout(() => right.classList.remove('fx-swap'), 260);
+        }
       });
       btn.addEventListener('keydown', (e) => {
         const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -537,21 +549,46 @@ export class AtlasScreen implements Screen {
     const content = this.busy
       ? h('span.btn-row', null, [h('span.atl-spin'), t('atlas.paying')])
       : h('span.btn-row', null, [label, h('span.atl-pr', null, priced ? priceNode(priced) : t('atlas.loading'))]);
-    const b = button(content, () => void this.buy(id), { variant, disabled: this.busy || !priced, className: `atl-buy${priced ? '' : ' loading'}` });
+    const b = button(content, () => void this.buy(id, b), { variant, disabled: this.busy || !priced, className: `atl-buy${priced ? '' : ' loading'}` });
     if (this.busy) b.setAttribute('aria-busy', 'true');
     return b;
   }
 
-  private async buy(id: string): Promise<void> {
+  private async buy(id: string, fromEl?: HTMLElement): Promise<void> {
     if (this.busy) return;
+    const origin = pointOf(fromEl ?? this.el.querySelector<HTMLElement>('.atl-buy'));
     this.busy = true;
     this.render();
     const result = await this.app.money.purchase(id);
     this.busy = false;
     if (result === 'paid') {
       if (id === 'atlas_content' || id === 'supporter' || id === 'starter_pack') this.shown.clear();
-      this.app.svc.audio.win();
-      toast(PRODUCT_BY_ID[id]?.kind === 'tip' ? t('atlas.thanksTip') : t('atlas.thanks'));
+      const prod = PRODUCT_BY_ID[id];
+      if (prod?.kind === 'tip') {
+        this.app.svc.audio.win();
+        uiTapBurst(this.app, origin ?? this.el.querySelector<HTMLElement>('.atl-tips'), { radius: 96, sparks: 42, haptic: 'ignite' });
+        toast(t('atlas.thanksTip'));
+      } else {
+        const bundleName = dict().atlas.bundles[id]?.[0] ?? dict().atlas.ticketPacks[id]?.[0] ?? t('atlas.thanks');
+        const thumbs = id === 'star_pass'
+          ? [rewardThumb({ kind: 'cosmetic', id: 'back:skyHeart' }, 86)]
+          : id === 'starter_pack'
+            ? [rewardThumb({ kind: 'cosmetic', id: 'back:wayfarer' }, 86)]
+            : id === 'atlas_content'
+              ? [rewardThumb({ kind: 'cosmetic', id: 'back:astrolabe' }, 86)]
+              : id === 'supporter'
+                ? [rewardThumb({ kind: 'cosmetic', id: 'back:patron' }, 86)]
+                : id.startsWith('tickets_')
+                  ? [rewardThumb({ kind: 'tickets', count: Number(id.split('_')[1]) || 10 }, 86)]
+                  : [rewardThumb({ kind: 'perk', id: 'bodies2' }, 86)];
+        void playClaimCeremony(this.app, {
+          kicker: t('atlas.bundleUnlockedKicker'),
+          title: bundleName,
+          thumbs,
+          fromEl: origin,
+          major: true,
+        });
+      }
     } else if (result === 'cancelled') toast(t('atlas.cancelled'));
     else toast(t('atlas.failed'), 'warn');
     this.render();
@@ -564,6 +601,7 @@ export class AtlasScreen implements Screen {
 
   private wear(next: { cardBack?: string; skyTheme?: string; crossEffect?: string }): void {
     this.app.applySettings({ ...this.app.settings, ...next });
+    uiWearBurst(this.app, this.el.querySelector<HTMLElement>('.atl-stage'));
     this.render();
   }
 
@@ -625,6 +663,8 @@ export class AtlasScreen implements Screen {
           onclick: (e: MouseEvent) => {
             e.stopPropagation();
             stage.replayCross();
+            const fx = crossEffect(this.tryCross);
+            uiCrossImpact(this.app, stageBox, fx.primary, fx.secondary, stage.crossGeometry());
             this.app.svc.audio.count(10, 'xmult');
           },
         }, [icon('again'), t('atlas.replayFlare')])
@@ -634,6 +674,8 @@ export class AtlasScreen implements Screen {
     if (cat === 'cross') {
       stageBox.addEventListener('click', () => {
         stage.replayCross();
+        const fx = crossEffect(this.tryCross);
+        uiCrossImpact(this.app, stageBox, fx.primary, fx.secondary, stage.crossGeometry());
         this.app.svc.audio.count(10, 'xmult');
       });
     }
@@ -651,6 +693,7 @@ export class AtlasScreen implements Screen {
         if (this.lookCat === c) return;
         this.lookCat = c;
         this.app.svc.audio.click();
+        uiTapBurst(this.app, b, { radius: 40, sparks: 12 });
         this.render();
       });
       b.addEventListener('keydown', (e) => {
@@ -741,9 +784,14 @@ export class AtlasScreen implements Screen {
         const same = this.tryCross === id;
         this.tryCross = id;
         if (same) this.stages.look?.replayCross();
+        const fx = crossEffect(id);
         this.app.svc.audio.count(10, 'xmult');
+        this.render();
+        uiCrossImpact(this.app, this.el.querySelector<HTMLElement>('.atl-stage'), fx.primary, fx.secondary, this.stages.look?.crossGeometry());
+        return;
       }
-      if (slot !== 'cross') this.app.svc.audio.click();
+      this.app.svc.audio.click();
+      uiTapBurst(this.app, item, { radius: 38, sparks: 12 });
       this.render();
     });
     return item;
