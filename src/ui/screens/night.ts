@@ -1,6 +1,7 @@
 import { currentChoice, type Choice } from '@/core/choices';
 import { assertNever } from '@/core/errors';
 import { canDoubleReward, canRevive } from '@/core/run';
+import { canExtraBurn } from '@/core/night';
 import { misorderedOmens } from '@/core/omen-order';
 import type { GameEvent, RunState } from '@/core/types';
 import type { App, Screen } from '@/game/app';
@@ -85,6 +86,7 @@ export class NightScreen implements Screen {
         });
       }
     }
+    this.syncBonusBurn();
     this.checkPhase();
   }
 
@@ -137,9 +139,24 @@ export class NightScreen implements Screen {
     this.hud.setGuideAttention(false);
   }
 
+  private syncBonusBurn(): void {
+    const can = canExtraBurn(this.run) && this.app.money.canClaimRewarded;
+    this.hud.setBonusBurn(can, this.app.money.tickets);
+  }
+
   private burn(): void {
     if (!this.scene) return;
     if ((this.run.night?.burnsLeft ?? 0) <= 0) {
+      if (canExtraBurn(this.run) && this.app.money.canClaimRewarded) {
+        void this.app.runs.extraBurn().then((evs) => {
+          if (!evs || !this.scene) return;
+          this.hud.setMoves(this.run.night!.movesLeft, this.run.night!.burnsLeft);
+          this.app.svc.audio.bell(4);
+          this.syncBonusBurn();
+          toast(t('atlas.rwExtraBurn'));
+        });
+        return;
+      }
       toast(t('night.noBurns'), 'warn');
       return;
     }
@@ -154,6 +171,7 @@ export class NightScreen implements Screen {
     this.app.runs.tutorial?.emit({ type: 'settled', events });
     this.announceMove(events);
     this.discover();
+    this.syncBonusBurn();
     const n = this.run.night;
     if (n && n.result === 'playing') {
       if (events.some((e) => e.t === 'ignite')) {
@@ -312,7 +330,7 @@ export class NightScreen implements Screen {
           const choice = currentChoice(this.run);
           if (choice?.kind === 'trophy') this.showTrophy(choice);
         }),
-        this.app.money.rewardedOffer && canDoubleReward(this.run)
+        this.app.money.canClaimRewarded && canDoubleReward(this.run)
           ? this.adButton(t('ads.double'), async () => {
               if (await this.app.runs.doubleReward()) {
                 this.overlay?.close();
@@ -547,18 +565,24 @@ export class NightScreen implements Screen {
     return b;
   }
 
-  /** Кнопка «за рекламу»: блокируется на время ролика, при неудаче — подсказка. */
+  /** Кнопка «за рекламу / за билет»: блокируется на время ролика, при неудаче — подсказка. */
   private adButton(label: string, action: () => Promise<boolean>, variant: 'primary' | 'secondary' = 'secondary'): HTMLButtonElement {
-    // С атласом «второй шанс» без ролика — кнопка без значка рекламы
-    const free = this.app.money.adFree && label === t('ads.revive');
-    const btn = button(h('span.btn-row', null, [free ? null : icon('play', 'icon ad-mark'), label]), async () => {
+    const isRevive = label === t('ads.revive');
+    const mode = this.app.money.rewardedMode(isRevive);
+    const mark = mode === 'adFree' ? null : icon(mode === 'ticket' ? 'ticket' : 'video', 'icon ad-mark');
+    const sub = mode === 'adFree'
+      ? t('ads.atlasFree')
+      : mode === 'ticket'
+        ? `${t('atlas.rwTicketOne')} (${this.app.money.tickets})`
+        : t('ads.watch');
+    const btn = button(h('span.btn-row', null, [mark, label]), async () => {
       btn.disabled = true;
       const ok = await action();
       if (!ok) {
         btn.disabled = false;
         toast(t('ads.failed'), 'warn');
       }
-    }, { variant, sub: free ? t('ads.atlasFree') : t('ads.watch'), className: 'ad-btn' });
+    }, { variant, sub, className: 'ad-btn' });
     return btn;
   }
 

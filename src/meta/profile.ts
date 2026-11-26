@@ -339,7 +339,7 @@ export function saveProfile(p: Profile): void {
 export function isUnlocked(unlock: Unlock, p: Profile, owned: ReadonlySet<string> = new Set()): boolean {
   switch (unlock.kind) {
     case 'atlas':
-      return owned.has('atlas');
+      return owned.has('atlas_content') || owned.has('atlas');
     case 'default':
       return true;
     case 'reachAnte':

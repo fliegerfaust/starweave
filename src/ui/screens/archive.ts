@@ -72,7 +72,7 @@ export class ArchiveScreen implements Screen {
   }
 
   private get owned(): boolean {
-    return this.app.money.purchases.has('atlas');
+    return this.app.money.purchases.has('atlas_content') || this.app.money.purchases.has('atlas');
   }
 
   private rec(date: string): ArchiveRecord | undefined {

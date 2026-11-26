@@ -4,6 +4,7 @@ import { track } from '@/analytics';
 import { grantTickets, spendTicket } from '@/meta/profile';
 import type { AdOutcome, Platform, PurchaseResult } from '@/platform';
 import { Entitlements } from '@/store/entitlements';
+import { isPermanent, PRODUCT_BY_ID } from '@/store/catalog';
 import { DEFAULT_AD_CONFIG, sanitizeAdConfig, shouldShowInterstitial, type AdConfig, type InterstitialContext, type PacingState } from './ad-pacing';
 import type { App } from './app';
 
@@ -69,7 +70,22 @@ export class Monetization {
     this.adPlaying = false;
     this.syncMute();
     track('purchase_result', { product: productId, result });
-    if (result === 'paid') this.purchases.add(productId);
+    if (result === 'paid') {
+      const def = PRODUCT_BY_ID[productId];
+      const already = this.purchases.paid(productId);
+      if (isPermanent(productId)) this.purchases.add(productId);
+      let changedProfile = false;
+      if (def?.tickets && (!isPermanent(productId) || !already)) {
+        grantTickets(this.app.profile, def.tickets);
+        changedProfile = true;
+      }
+      if (def?.passDays) {
+        const base = Math.max(Date.now(), this.app.profile.starPassUntil ?? 0);
+        this.app.profile.starPassUntil = base + def.passDays * 86_400_000;
+        changedProfile = true;
+      }
+      if (changedProfile) this.app.runs.persistProfile(true);
+    }
     return result;
   }
 

@@ -40,6 +40,8 @@ export interface GiftHandlers {
   skip(): void;
   /** Лист колоды: кнопка «Колода · N» под выбором. */
   deck(): void;
+  /** Перебросить 3 варианта Дара за билет или ролик (MN.5, вариант 3.2A, 1/главу). */
+  reroll?: () => Promise<boolean>;
 }
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('calm');
@@ -255,6 +257,23 @@ export function showGift(app: App, run: RunState, choice: Extract<Choice, { kind
     handlers.skip();
   }
 
+  const rerollBtn = handlers.reroll
+    ? (() => {
+        const tickets = app.money.tickets;
+        const lbl = tickets > 0 ? `${t('atlas.rwGiftReroll')} · ${tickets}` : t('atlas.rwGiftReroll');
+        const rb = h('button.scene-light.gift-reroll', { type: 'button' }, [icon(tickets > 0 ? 'ticket' : 'video'), h('span', null, lbl)]);
+        rb.addEventListener('click', () => {
+          if (busy || rb.disabled) return;
+          rb.disabled = true;
+          void handlers.reroll!().then((ok) => {
+            if (ok) close();
+            else rb.disabled = false;
+          });
+        });
+        return rb;
+      })()
+    : null;
+
   const scene = sceneWindow({
     className: 'gift-scene',
     label: t('gift.title'),
@@ -267,7 +286,7 @@ export function showGift(app: App, run: RunState, choice: Extract<Choice, { kind
     acts: [
       takeBtn,
       button(withCoin(t('gift.skip', { n: GIFT_SKIP_GOLD })), () => void skip(), { variant: 'secondary' }),
-      h('div.scene-lights', null, deckBtn),
+      h('div.scene-lights', null, [rerollBtn, deckBtn]),
     ],
   });
 

@@ -1,5 +1,5 @@
 import type { Payments, PurchaseResult } from '@/platform/types';
-import { productsFor } from './catalog';
+import { isPermanent, productsFor } from './catalog';
 
 /** Адрес своего сервера: явный или тот же, куда идут события. */
 export function apiBase(): string | null {
@@ -57,13 +57,14 @@ export class StarsPayments implements Payments {
     const status = await new Promise<InvoiceStatus>((resolve) => this.host.openInvoice(data.link as string, resolve));
     if (status === 'cancelled') return 'cancelled';
     if (status === 'failed') return 'failed';
+    // Расходники (Билеты, Звёздный пропуск, чаевые) в списке постоянных покупок не появляются
+    if (!isPermanent(productId)) return status === 'paid' ? 'paid' : 'failed';
     // Telegram сказал «оплачено» (или «в обработке») — ждём, пока бот получит подтверждение
     for (let i = 0; i < 8; i++) {
       const owned = await this.owned();
       if (owned?.includes(productId)) return 'paid';
       await wait(1000 + i * 500);
     }
-    // Чаевые в списке купленного не появляются; навсегда купленное подтянется при следующем входе
     return status === 'paid' ? 'paid' : 'failed';
   }
 
