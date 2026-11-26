@@ -1,5 +1,5 @@
 import { RuleError } from './errors';
-import { skipGift, takeGift, type GiftOffer } from './gift';
+import { rollGift, skipGift, takeGift, type GiftOffer } from './gift';
 import { walk } from './route';
 import { canTakeTrophy, takeTrophy, type TrophyOffer } from './trophy';
 import { takeComet, takeScope, type CometTrade, type ScopeUpgrade } from './wonders';
@@ -14,7 +14,7 @@ import type { ComboId, PackKind, RunState } from './types';
  */
 export type Choice =
   | { kind: 'pack'; pack: PackKind; options: string[] }
-  | { kind: 'gift'; options: GiftOffer[] }
+  | { kind: 'gift'; options: GiftOffer[]; rerolled?: boolean }
   /** Комета на пути главы (RT.4): обмен 1 из 3 или мимо. */
   | { kind: 'comet'; options: CometTrade[] }
   /** Телескоп на пути главы (RT.4): улучшение 1 из 3 или мимо. */
@@ -107,4 +107,21 @@ export function skipChoice(run: RunState): void {
   def.skip?.(run, choice);
   run.pending.shift();
   def.done?.(run);
+}
+
+/** Можно ли перебросить текущий Дар ночи (MN.2: 1 раз за главу и не чаще 1 раза на экран Дара). */
+export function canRerollGift(run: RunState): boolean {
+  const fair = run.daily || !!run.archive || !!run.challenge || !!run.tutorial;
+  const choice = currentChoice(run);
+  return !fair && !!choice && choice.kind === 'gift' && !choice.rerolled && run.giftRerollAnte !== run.ante;
+}
+
+/** Перебросить 3 варианта Дара ночи (ролик или билет). */
+export function rerollGift(run: RunState): void {
+  if (!canRerollGift(run)) throw new RuleError('nothing');
+  const choice = currentChoice(run);
+  if (!choice || choice.kind !== 'gift') throw new RuleError('nothing');
+  choice.options = rollGift(run);
+  choice.rerolled = true;
+  run.giftRerollAnte = run.ante;
 }

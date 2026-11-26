@@ -379,10 +379,10 @@ export class NightScreen implements Screen {
     const night = run.night;
     const reached = t('over.reached', { ante: run.ante, night: t(`night.${night?.kind ?? 'dusk'}`) });
     const isRecord = run.stats.bestPlacement > this.app.runs.bestBefore && run.stats.bestPlacement > 0;
-    const revive = canRevive(run) && (this.app.money.adFree || this.app.money.rewardedOffer);
+    const revive = canRevive(run) && (this.app.money.legacyFreeRevive || this.app.money.canClaimRewarded);
     const again = () => {
       this.overlay?.close();
-      this.app.runs.startRun(run.skyId);
+      this.app.runs.restartAfterLoss(run.skyId);
     };
     // Тот же расклад: те же карты в том же порядке — понять, где можно было сыграть лучше.
     // Вызов дня и так один на всех, у него своё «ещё раз» из архива
@@ -390,7 +390,7 @@ export class NightScreen implements Screen {
       ? null
       : button(h('span.btn-row', null, [icon('same'), t('over.sameDeal')]), () => {
           this.overlay?.close();
-          this.app.runs.startRun(run.skyId, false, run.stake ?? 0, run.seed);
+          this.app.runs.restartAfterLoss(run.skyId, run.stake ?? 0, run.seed);
         }, { variant: 'secondary' });
     const share = run.daily ? button(h('span.btn-row', null, [icon('share'), t('over.share')]), () => this.share(), { variant: 'secondary' }) : null;
     // Главная — «Второй шанс», если он есть (решение Дениса); иначе «Ещё забег»

@@ -1,4 +1,5 @@
 import type { Lang } from '@/i18n';
+import type { AdConfig } from '@/game/ad-pacing';
 import type { Feature } from './features';
 
 export type PurchaseResult = 'paid' | 'cancelled' | 'failed';
@@ -88,4 +89,6 @@ export interface Platform {
   happytime?(): void;
   /** Параметр запуска из ссылки (`?startapp=` / Telegram `start_param`): вызов друга или метка источника. */
   startParam?(): string | null;
+  /** Удалённая настройка частоты рекламы (Remote Config, MN.3). */
+  remoteAdConfig?(): Promise<Partial<AdConfig> | null>;
 }

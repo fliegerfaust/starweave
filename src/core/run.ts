@@ -28,6 +28,8 @@ export interface NewRunOptions {
   gift?: TutorialGift;
   /** Снимок открытий (TD.8); без него — весь контент (сим, бот, тесты). */
   unlocks?: Unlocks;
+  /** Вызов друга (MN.2): в NewRunOptions, чтобы replay(log) совпадал с живым забегом. */
+  challenge?: { ante: number; best: number };
 }
 
 /**
@@ -47,7 +49,7 @@ export function rollBoss(rng: RngState, ante: number, previous: readonly string[
   return pick(rng, pool.length ? pool : BOSS_LIST).id;
 }
 
-export function newRun({ seed, skyId = 'classic', daily = false, dailyDate, archive, stake = 0, gentle = false, gift, unlocks }: NewRunOptions): RunState {
+export function newRun({ seed, skyId = 'classic', daily = false, dailyDate, archive, stake = 0, gentle = false, gift, unlocks, challenge }: NewRunOptions): RunState {
   const sky = skyDef(skyId);
   const rng = createRng(seed);
   const open = unlocks ? normalizeUnlocks(unlocks) : allContent();
@@ -83,9 +85,10 @@ export function newRun({ seed, skyId = 'classic', daily = false, dailyDate, arch
   };
   if (daily && dailyDate) run.dailyDate = dailyDate;
   if (daily && archive) run.archive = true;
+  if (challenge) run.challenge = { ante: challenge.ante, best: challenge.best };
   // Вызов дня у всех одинаковый — подыгрывать нельзя
-  if (gentle && !daily) run.gentle = true;
-  if (gift && !daily) {
+  if (gentle && !daily && !challenge) run.gentle = true;
+  if (gift && !daily && !challenge) {
     run.gold = Math.max(run.gold, Math.min(GIFT_GOLD_CAP, gift.gold));
   }
   for (const id of sky.startOmens ?? []) run.omens.push(createOmen(run, id));
@@ -163,13 +166,21 @@ export function isRunOver(run: RunState): boolean {
   return run.phase === 'gameOver';
 }
 
+/**
+ * Соревновательный или учебный режим (MN.2): Вызов дня, архив, вызов друга и обучение.
+ * Никакие внутризабеговые rewarded-усиления и Билеты без рекламы здесь не допускаются.
+ */
+export function isFairMode(run: RunState): boolean {
+  return run.daily || !!run.archive || !!run.challenge || !!run.tutorial;
+}
+
 /** Сколько ходов даёт второй шанс. */
 export const REVIVE_MOVES = 3;
 
-/** Можно ли продолжить проигранную ночь (кончились ходы, шанс не использован). */
+/** Можно ли продолжить проигранную ночь (кончились ходы, шанс не использован, не честный режим). */
 export function canRevive(run: RunState): boolean {
   const night = run.night;
-  return run.phase === 'gameOver' && !run.revived && !!night && night.movesLeft <= 0 && night.hand.length > 0 && !run.tutorial;
+  return run.phase === 'gameOver' && !run.revived && !!night && night.movesLeft <= 0 && night.hand.length > 0 && !isFairMode(run);
 }
 
 /** Второй шанс: ночь продолжается с несколькими ходами. */
@@ -183,7 +194,7 @@ export function reviveNight(run: RunState, moves = REVIVE_MOVES): void {
 }
 
 export function canDoubleReward(run: RunState): boolean {
-  return run.phase === 'reward' && !!run.reward && run.doubledAnte !== run.ante && !run.tutorial;
+  return run.phase === 'reward' && !!run.reward && run.doubledAnte !== run.ante && !isFairMode(run);
 }
 
 /** Удвоить награду ночи — раз за созвездие. */

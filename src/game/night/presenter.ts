@@ -87,6 +87,10 @@ export class Presenter {
         return this.dealToHand(ev.cards.map((c) => c.id));
       case 'burn':
         return this.onBurn(ev.card.id, ev.handIndex);
+      case 'extraBurn':
+        this.scene.hud.setMoves(this.scene.night.movesLeft, ev.burnsLeft);
+        this.audio.bell(4);
+        return;
       case 'ignite':
         return this.onIgnite(ev.score, ev.scoreAfter);
       case 'clear':
