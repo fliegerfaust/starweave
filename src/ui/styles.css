@@ -2957,7 +2957,12 @@ body.scoring :is(.coach, .coach-ring, .coach-thread) { opacity: 0; pointer-event
   background: linear-gradient(0deg, rgb(6 6 22 / 0.92) 30%, transparent);
   pointer-events: none;
 }
+.atl-cap-main { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
 .atl-cap b { color: var(--gold-hi); font-weight: 700; }
+.atl-cap-st { font: 700 12px/1.2 var(--font-body); color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.atl-cap-st.ok { color: var(--ok); }
+.atl-cap-st.gold, .atl-cap-st.in { color: var(--gold); }
+.atl-cap-st.path { color: #c7bef2; }
 .atl-cap-sub { font: 500 11.5px/1.2 var(--font-body); color: var(--ink-dim); }
 .look-left { display: grid; gap: 6px; align-content: start; }
 .atl-hint { margin: 0; text-wrap: pretty; text-align: center; font: 500 12px/1.35 var(--font-body); color: var(--ink-dim); }
@@ -4486,23 +4491,59 @@ html.calm .over-sp-bar i { transition: none; }
   color: var(--gold-hi);
 }
 .shop-rw-reroll {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 0 12px;
+  min-height: 36px;
+  background: radial-gradient(120% 140% at 50% 0%, rgb(var(--gold-rgb) / 0.12), transparent 70%), rgb(14 12 38 / 0.86);
+  box-shadow: inset 0 0 0 1px rgb(var(--gold-rgb) / 0.42);
   display: inline-flex;
   align-items: center;
   gap: 6px;
   color: var(--gold-hi);
-  font-weight: 700;
-  font-size: 12.5px;
-  min-height: 32px;
+  font: 700 12.5px/1 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
   position: relative;
+  transition: box-shadow 0.15s ease, filter 0.15s ease;
+}
+.shop-rw-reroll:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px rgb(var(--gold-rgb) / 0.72);
+  filter: brightness(1.06);
 }
 .shop-rw-reroll::after {
   content: '';
   position: absolute;
-  inset: -6px -4px;
+  inset: -4px 0;
 }
-.shop-rw-reroll svg { width: 15px; height: 15px; color: var(--gold); }
-.shop-rw-reroll.is-done { color: var(--ink-faint); opacity: 0.65; }
+.shop-rw-reroll svg { width: 15px; height: 15px; color: var(--gold); flex: none; }
+.shop-rw-reroll .rw-short { display: none; }
+@media (max-width: 390px) {
+  .shop-rw-reroll .rw-full { display: none; }
+  .shop-rw-reroll .rw-short { display: inline; }
+}
+.shop-rw-reroll.is-done {
+  color: var(--ink-faint);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  background: rgb(14 12 38 / 0.55);
+  cursor: default;
+}
+.shop-rw-reroll.is-done svg { color: var(--ok); }
+.gift-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+.gift-pair .btn {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 10px;
+  font-size: clamp(12.5px, 3.2vw, 14px);
+}
 .gift-reroll { color: var(--gold-hi); }
+.sp-sday-rew { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; }
 
 /* ─── Ревью-режим монетизации (RV.1: VITE_REVIEW_MONETIZATION / ?review=1) ─ */
 .rv-overlay {

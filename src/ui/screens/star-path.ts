@@ -124,7 +124,7 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
     };
 
     const pct = Math.round(prog.ratio * 100);
-    const lvlLabel = prog.prestige > 0 ? `${t('sp.lvl', { n: prog.level })} · ${t('sp.prestige', { n: prog.prestige })}` : t('sp.lvl', { n: prog.level });
+    const lvlLabel = prog.prestige > 0 ? `${t('sp.lvl', { n: prog.level })} (${t('sp.prestige', { n: prog.prestige })})` : t('sp.lvl', { n: prog.level });
     head.replaceChildren(
       h('div.sp-tabs', { attrs: { role: 'tablist' } }, [
         makeTab('path', t('sp.tabPath'), pathReady),
@@ -252,14 +252,13 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
     const streakGrid = h('div.sp-streak-grid', null, STREAK_REWARDS.map((d) => {
       const done = st.lastClaimDate !== '' && (d.day < activeDay || (d.day === activeDay && !streakClaimable && st.count >= d.day));
       const ready = streakClaimable && d.day === activeDay;
-      const rewText = [
-        d.rays ? `+${d.rays}` : '',
-        d.tickets ? t('sp.ticketsCount', { n: d.tickets }) : '',
-      ].filter(Boolean).join(' · ');
+      const rewNodes: HTMLElement[] = [];
+      if (d.rays) rewNodes.push(h('span.sp-sday-rays', null, `+${d.rays}`));
+      if (d.tickets) rewNodes.push(h('span.sp-sday-tix', null, t('sp.ticketsCount', { n: d.tickets })));
       const cls = `sp-sday${done ? '.is-done' : ready ? '.is-ready' : ''}${d.day === 7 ? '.is-top' : ''}`;
       return h(`div.${cls}`, null, [
         h('b', null, t('sp.streakDay', { n: d.day })),
-        h('span', null, rewText),
+        h('span.sp-sday-rew', null, rewNodes),
         done ? h('span.sp-sday-ic', null, icon('check')) : null,
       ]);
     }));
