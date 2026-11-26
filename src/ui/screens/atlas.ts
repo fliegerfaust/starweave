@@ -1,24 +1,28 @@
 /*
- * Обновлённый 3-вкладочный Магазин «Разворот 4A» (MN.5):
- * 1) «Наборы» (Мастер-деталь): слева/сверху живая обложка выбранного набора фиксированной высоты,
- *    справа спокойный список строками (Стартовый набор, Звёздный пропуск, Звёздный атлас,
- *    Убрать рекламу, Набор мецената) и одна золотая кнопка покупки внизу.
- * 2) «Оформление» (Примерочная): живая сцена + 3 подкатегории (Рубашки | Небо | Вспышки)
- *    с живой примеркой Вспышки Креста поверх неба (в .calm / reduced-motion — статичный узор).
- * 3) «Билеты»: крупный баланс Билетов без рекламы, 3 пачки (10 / 30 / 100) и тихая поддержка автора.
+ * Звёздный атлас — Вариант B «Листаемый разворот» (MN.6):
+ * 1) «Наборы»: верхняя латунная полоса выбора 5 наборов, слева/сверху живая обложка
+ *    фиксированной высоты (0 px скачков), справа 4 пункта состава с рисованными миниатюрами
+ *    (а для Звёздного пропуска — мгновенная сводка + 4 главных трофея + кнопка «Все 30 наград»),
+ *    внизу фиксированный двухслотовый футер с одной золотой кнопкой.
+ * 2) «Оформление»: родные латунные суб-вкладки (Рубашки | Небо | Вспышки) со счётчиками n/N,
+ *    живая сцена (веер рубашек или живое мини-поле 4×4 с космической Вспышкой Креста ×2
+ *    и кнопкой «Повторить»), миниатюры на canvas без прочерков.
+ * 3) «Билеты»: крупный баланс, 3 пункта применения, 3 пачки (спокойные строки «В приложении»
+ *    на web без покупок), тихая поддержка автора.
  */
 import { cardBack, cardFace } from '@/art/card';
-import { BACKS, CROSS_EFFECTS, SKY_THEMES, crossEffect, type SkyTheme } from '@/art/cosmetics';
+import { BACKS, CROSS_EFFECTS, SKY_THEMES, crossEffect, skyTheme, type SkyTheme } from '@/art/cosmetics';
 import { DEFAULT_NEBULA } from '@/art/nebula';
 import { skyMiniature } from '@/art/sky-miniature';
 import type { Card } from '@/core/types';
 import type { App, Screen } from '@/game/app';
 import { dict, format, t } from '@/i18n';
-import { hasStarPass } from '@/meta/star-path';
+import { ensureStarPath, hasStarPass, starPathCosmeticSource, starPathProgress } from '@/meta/star-path';
 import { PRODUCT_BY_ID, productForCosmetic } from '@/store/catalog';
 import { canvasImg, dpr, h } from '../dom';
 import { icon } from '../icons';
-import { PreviewStage } from '../preview-stage';
+import { PreviewStage, drawCrossSwatchCanvas } from '../preview-stage';
+import { rich } from '../rich';
 import { button, toast } from '../widgets';
 import { confirmNewRun } from './common';
 
@@ -27,6 +31,7 @@ type LookCat = 'back' | 'sky' | 'cross';
 type BundleId = 'starter_pack' | 'star_pass' | 'atlas_content' | 'no_ads' | 'supporter';
 
 const TABS: Tab[] = ['atlas', 'look', 'support'];
+const LOOK_CATS: LookCat[] = ['back', 'sky', 'cross'];
 const BUNDLES: BundleId[] = ['starter_pack', 'star_pass', 'atlas_content', 'no_ads', 'supporter'];
 const TICKET_PACKS = ['tickets_10', 'tickets_30', 'tickets_100'] as const;
 
@@ -43,7 +48,7 @@ const PATRON_CARDS: Pick<Card, 'suit' | 'rank' | 'glyph'>[] = [
 
 const BUNDLE_ART: Record<BundleId, { sky: string; back: string; cards: Pick<Card, 'suit' | 'rank' | 'glyph'>[] }> = {
   starter_pack: { sky: 'sapphire', back: 'wayfarer', cards: ASTRO_CARDS },
-  star_pass: { sky: 'supernova', back: 'eternalLight', cards: PATRON_CARDS },
+  star_pass: { sky: 'supernova', back: 'skyHeart', cards: PATRON_CARDS },
   atlas_content: { sky: 'astrolabe', back: 'astrolabe', cards: ASTRO_CARDS },
   no_ads: { sky: 'night', back: 'classic', cards: ASTRO_CARDS },
   supporter: { sky: 'patron', back: 'patron', cards: PATRON_CARDS },
@@ -90,7 +95,6 @@ export class AtlasScreen implements Screen {
   private tryBack: string;
   private trySky: string;
   private tryCross: string;
-  private flarePulse = 0;
   private stages: Partial<Record<Tab, PreviewStage>> = {};
   private capRo: ResizeObserver | null = null;
 
@@ -151,9 +155,13 @@ export class AtlasScreen implements Screen {
 
   private render(): void {
     const same = this.shownTab === this.tab;
-    const scrollers = () => [...this.el.querySelectorAll<HTMLElement>('.atl-body, .atl-right, .atl-strip')];
+    const scrollers = () => [...this.el.querySelectorAll<HTMLElement>('.atl-picker, .atl-body, .atl-right, .atl-strip')];
     const keep = same ? scrollers().map((e) => [e.scrollTop, e.scrollLeft] as const) : [];
-    const [body, cta] = this.tab === 'atlas' ? this.bundlesTab() : this.tab === 'look' ? this.lookTab() : this.ticketsTab();
+    const [picker, body, cta] = this.tab === 'atlas'
+      ? this.bundlesTab()
+      : this.tab === 'look'
+        ? [null, ...this.lookTab()]
+        : [null, ...this.ticketsTab()];
     if (same) {
       const old = this.el.querySelector<HTMLElement>(':scope > .atl-body > .atl-hero');
       const fresh = body.querySelector<HTMLElement>(':scope > .atl-hero');
@@ -162,15 +170,27 @@ export class AtlasScreen implements Screen {
         [...body.children].forEach((child, i) => {
           if (child !== fresh) oldBody.children[i]?.replaceWith(child);
         });
-        const [top, , oldCta] = [...this.el.children];
-        if (top && oldCta && oldBody.parentElement === this.el) {
-          top.replaceWith(this.top());
+        const oldTop = this.el.querySelector(':scope > .atl-top');
+        const oldPicker = this.el.querySelector(':scope > .atl-picker');
+        const oldCta = this.el.querySelector(':scope > .atl-cta');
+        if (oldTop && oldCta && oldBody.parentElement === this.el) {
+          oldTop.replaceWith(this.top());
+          if (picker) {
+            if (oldPicker) oldPicker.replaceWith(picker);
+            else oldBody.before(picker);
+          } else {
+            oldPicker?.remove();
+          }
           oldCta.replaceWith(cta);
-        } else this.el.replaceChildren(this.top(), oldBody, cta);
-      } else this.el.replaceChildren(this.top(), body, cta);
+        } else {
+          this.el.replaceChildren(...[this.top(), picker, oldBody, cta].filter((n): n is HTMLElement => !!n));
+        }
+      } else {
+        this.el.replaceChildren(...[this.top(), picker, body, cta].filter((n): n is HTMLElement => !!n));
+      }
     } else {
       this.el.className = `atlas tab-${this.tab}${this.shown.has(this.tab) ? ' settled' : ''}`;
-      this.el.replaceChildren(this.top(), body, cta);
+      this.el.replaceChildren(...[this.top(), picker, body, cta].filter((n): n is HTMLElement => !!n));
       if (!this.shown.has(this.tab)) this.startEntry();
     }
     if (same) {
@@ -245,9 +265,9 @@ export class AtlasScreen implements Screen {
     return h(`section.atl-hero.hero-${tab}`, { dataset: { key: `${back}:${sky}:${title}:${sub}` } }, [stage.el, stack, h('h2.atl-title', null, title), h('p.atl-sub', null, sub)]);
   }
 
-  // ─── Вкладка 1: Наборы (Вариант 4A «Мастер-деталь») ────────────────────
+  // ─── Вкладка 1: Наборы (Вариант B «Листаемый разворот») ─────────────────
 
-  private bundlesTab(): [HTMLElement, HTMLElement] {
+  private bundlesTab(): [HTMLElement, HTMLElement, HTMLElement] {
     const visible = BUNDLES.filter((id) => !(id === 'starter_pack' && this.bundleOwned('starter_pack')));
     if (!visible.includes(this.selectedBundle)) this.selectedBundle = visible[0] ?? 'star_pass';
     const sel = this.selectedBundle;
@@ -259,92 +279,257 @@ export class AtlasScreen implements Screen {
       ? Math.max(1, Math.ceil((this.app.profile.starPassUntil - Date.now()) / 86_400_000))
       : 0;
 
-    const makeRow = (id: BundleId) => {
-      const [name, sub] = dict().atlas.bundles[id] ?? [id, ''];
+    const picker = h('div.atl-picker', {
+      style: `--n: ${visible.length}`,
+      attrs: { role: 'tablist', 'aria-label': dict().atlas.tabs.atlas ?? '' },
+    }, visible.map((id, idx) => {
+      const on = id === sel;
       const owned = this.bundleOwned(id);
       const isPassOn = id === 'star_pass' && passActive;
-      const on = sel === id;
       const priced = this.prices?.[id];
-      const right = owned
-        ? h('span.atl-row-st.ok', null, [icon('check'), t('atlas.alreadyHave')])
-        : isPassOn
-          ? h('span.atl-row-st.ok', null, t('atlas.passActiveSub', { d: passDaysLeft }))
-          : priced
-            ? h('span.atl-row-pr', null, priceNode(priced))
-            : h('span.atl-row-st.dim', null, this.app.platform.payments ? t('atlas.loading') : '—');
-      const b = h(`button.atl-bundle-row${on ? '.on' : ''}${owned ? '.owned' : ''}`, {
+      const short = dict().atlas.bundleShort[id] ?? dict().atlas.bundles[id]?.[0] ?? id;
+      let meta: HTMLElement;
+      if (owned) {
+        meta = h('small.ok', null, [icon('check'), t('atlas.alreadyHave')]);
+      } else if (isPassOn) {
+        meta = h('small.ok', null, [icon('check'), t('atlas.passActiveShort', { d: passDaysLeft })]);
+      } else if (priced) {
+        meta = h('small.pr', null, priceNode(priced));
+      } else if (this.app.platform.payments) {
+        meta = h('small.dim', null, t('atlas.loading'));
+      } else {
+        meta = h('small.dim', null, dict().atlas.bundleWebTag[id] ?? t('atlas.inAppTag'));
+      }
+      const btn = h(`button.atl-pick${on ? '.on' : ''}${owned ? '.owned' : ''}`, {
         type: 'button',
-        attrs: { 'aria-pressed': String(on) },
-      }, [
-        h('span.atl-bundle-txt', null, [h('b', null, name), h('small', null, sub)]),
-        right,
-      ]);
-      b.addEventListener('click', () => {
+        tabIndex: on ? 0 : -1,
+        attrs: { role: 'tab', 'aria-selected': String(on) },
+      }, [h('b', null, short), meta]);
+      btn.addEventListener('click', () => {
         if (this.selectedBundle === id) return;
         this.selectedBundle = id;
         this.app.svc.audio.click();
         this.render();
       });
-      return b;
-    };
+      btn.addEventListener('keydown', (e) => {
+        const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        this.selectedBundle = visible[(idx + step + visible.length) % visible.length]!;
+        this.app.svc.audio.click();
+        this.render();
+        this.el.querySelector<HTMLElement>('.atl-pick.on')?.focus();
+      });
+      return btn;
+    }));
 
-    const nowIds = visible.filter((id) => id === 'starter_pack' || id === 'star_pass');
-    const permIds = visible.filter((id) => id === 'atlas_content' || id === 'no_ads' || id === 'supporter');
-    const rightCol = h('div.atl-right', null, [
-      nowIds.length ? h('h2.atl-section', null, t('atlas.bundlesNow')) : null,
-      nowIds.length ? h('div.atl-bundle-list', null, nowIds.map(makeRow)) : null,
-      h('h2.atl-section', null, t('atlas.bundlesForever')),
-      h('div.atl-bundle-list', null, permIds.map(makeRow)),
-    ]);
+    const rightCol = sel === 'star_pass'
+      ? this.passDetails(passActive, passDaysLeft)
+      : this.bundleDetails(sel);
 
-    const body = h('div.atl-body', null, [
+    const body = h('div.atl-body.bundles-body', null, [
       this.hero('atlas', art.sky, art.back, art.cards, title, desc),
       rightCol,
     ]);
-    return [body, this.bundleCta(sel)];
+    return [picker, body, this.bundleCta(sel, passActive, passDaysLeft)];
   }
 
-  private bundleCta(id: BundleId): HTMLElement {
-    const foot = h('footer.atl-cta');
+  private partArt(bundle: BundleId, idx: number): HTMLElement {
+    const box = h('span.atl-part-art', { attrs: { 'aria-hidden': 'true' } });
+    if (bundle === 'starter_pack') {
+      if (idx === 0) box.append(icon('shield'));
+      else if (idx === 1) box.append(icon('ticket'));
+      else if (idx === 2) box.append(canvasImg(cardBack(34, dpr(), 'wayfarer'), 34 * 1.24, (34 / 0.7) * 1.24, 'part-card'));
+      else box.append(icon('check'));
+      return box;
+    }
+    if (bundle === 'atlas_content') {
+      if (idx === 0) {
+        const grid = h('span.pv-days-sm');
+        const pat = [0, 1, 2, 1, 0, 2, 1, 0, 1, 1, 0, 2];
+        pat.forEach((v) => grid.append(h(v === 2 ? 'i.w' : v === 1 ? 'i.p' : 'i')));
+        box.append(grid);
+      } else if (idx === 1) {
+        box.append(canvasImg(cardBack(34, dpr(), 'astrolabe'), 34 * 1.24, (34 / 0.7) * 1.24, 'part-card'));
+      } else if (idx === 2) {
+        box.classList.add('art-sky');
+        box.append(this.skySwatch(skyTheme('astrolabe'), 44, 44));
+      } else {
+        box.append(icon('archive'));
+      }
+      return box;
+    }
+    if (bundle === 'no_ads') {
+      if (idx === 0) box.append(icon('shield'));
+      else if (idx === 1) box.append(icon('midnight'));
+      else if (idx === 2) box.append(icon('check'));
+      else box.append(icon('star'));
+      return box;
+    }
+    if (bundle === 'supporter') {
+      if (idx === 0) box.append(icon('archive'));
+      else if (idx === 1) box.append(canvasImg(cardBack(34, dpr(), 'patron'), 34 * 1.24, (34 / 0.7) * 1.24, 'part-card'));
+      else if (idx === 2) box.append(icon('ticket'));
+      else box.append(icon('hall'));
+      return box;
+    }
+    box.append(icon('path'));
+    return box;
+  }
+
+  private bundleDetails(id: BundleId): HTMLElement {
+    const items = dict().atlas.bundleParts[id] ?? [];
+    const list = h('div.atl-parts-v2', null, items.map(([head, text], i) =>
+      h('div.atl-part-v2', null, [
+        this.partArt(id, i),
+        h('div.atl-part-txt', null, [
+          h('b', null, head),
+          h('p', null, rich(text)),
+        ]),
+      ]),
+    ));
+    return h('div.atl-right', null, [
+      h('h2.atl-section', null, t('atlas.whatsIn')),
+      list,
+    ]);
+  }
+
+  private passDetails(passActive: boolean, passDaysLeft: number): HTMLElement {
+    const sp = ensureStarPath(this.app.profile);
+    const prog = starPathProgress(sp.xp);
+    const instantText = passActive
+      ? t('atlas.passActiveFull', { d: passDaysLeft })
+      : prog.level > 0
+        ? t('atlas.passInstant', { n: prog.level })
+        : t('atlas.passInstantZero');
+
+    const instant = h('div.atl-pass-instant', null, [
+      h('span', null, instantText),
+      h('button.atl-pass-all', {
+        type: 'button',
+        onclick: () => {
+          this.app.svc.audio.click();
+          void import('./star-path').then(({ showStarPath }) => showStarPath(this.app, 'path', () => this.render()));
+        },
+      }, t('atlas.passAllRewards')),
+    ]);
+
+    const trophies = h('div.atl-trophies', null, [
+      h('div.atl-trophy', null, [
+        h('span.atl-trophy-ic', null, icon('ticket')),
+        h('b', null, t('atlas.passTrophyTickets')),
+        h('small', null, t('atlas.passTrophyTicketsSub')),
+      ]),
+      h('div.atl-trophy', null, [
+        this.skySwatch(skyTheme('supernova'), 40, 50),
+        h('b', null, dict().cosmetic.sky.supernova ?? 'Сверхновая'),
+        h('small', null, t('atlas.passTier', { n: 30 })),
+      ]),
+      h('div.atl-trophy', null, [
+        canvasImg(drawCrossSwatchCanvas(crossEffect('liquidGold'), 40, 50, dpr()), 40, 50, 'cross-mini'),
+        h('b', null, dict().cosmetic.cross.liquidGold ?? 'Жидкое золото'),
+        h('small', null, t('atlas.passTier', { n: 27 })),
+      ]),
+      h('div.atl-trophy', null, [
+        canvasImg(cardBack(38, dpr(), 'skyHeart'), 38 * 1.24, (38 / 0.7) * 1.24, 'trophy-card'),
+        h('b', null, dict().cosmetic.back.skyHeart ?? 'Сердце неба'),
+        h('small', null, t('atlas.passTier', { n: 28 })),
+      ]),
+    ]);
+
+    const items = dict().atlas.bundleParts.star_pass ?? [];
+    const boost = h('div.atl-parts-v2.single', null, items.map(([head, text]) =>
+      h('div.atl-part-v2', null, [
+        h('span.atl-part-art', { attrs: { 'aria-hidden': 'true' } }, icon('path')),
+        h('div.atl-part-txt', null, [
+          h('b', null, head),
+          h('p', null, rich(text)),
+        ]),
+      ]),
+    ));
+
+    return h('div.atl-right.pass-right', null, [
+      instant,
+      h('h2.atl-section', null, t('atlas.passTrophiesHead')),
+      trophies,
+      boost,
+    ]);
+  }
+
+  private bundleCta(id: BundleId, passActive: boolean, passDaysLeft: number): HTMLElement {
     const payments = this.app.platform.payments;
     if (id === 'atlas_content' && this.ownedAtlas) {
-      foot.append(
-        h('div.atl-owned', null, [icon('check'), t('atlas.owned')]),
+      return this.ctaShell(
         h('div.atl-two', null, [
           button(h('span.btn-row', null, [icon('archive'), t('atlas.archiveShort')]), () => void this.app.router.goArchive(), { variant: 'secondary', ariaLabel: t('atlas.openArchive') }),
           button(h('span.btn-row', null, [icon('deck'), t('atlas.astroShort')]), () => this.playAstrolabe(), { variant: 'secondary', ariaLabel: t('atlas.playAstrolabe') }),
         ]),
+        h('div.atl-owned', null, [icon('check'), t('atlas.owned')]),
       );
-      return foot;
+    }
+    if (id === 'star_pass' && passActive) {
+      return this.ctaShell(
+        button(h('span.btn-row', null, [icon('path'), t('atlas.passOpenPath')]), () => void import('./star-path').then(({ showStarPath }) => showStarPath(this.app, 'path', () => this.render())), { variant: 'primary' }),
+        h('div.atl-owned', null, [icon('check'), t('atlas.passActiveFull', { d: passDaysLeft })]),
+      );
+    }
+    if (id === 'supporter' && this.bundleOwned('supporter')) {
+      return this.ctaShell(
+        button(h('span.btn-row', null, [icon('star'), t('atlas.tryPatron')]), () => {
+          this.tryBack = 'patron';
+          this.trySky = 'patron';
+          this.tryCross = 'patron';
+          this.openTab('look');
+        }, { variant: 'secondary' }),
+        h('div.atl-owned', null, [icon('check'), t('atlas.supporterOwned')]),
+      );
     }
     if (this.bundleOwned(id)) {
-      foot.append(h('div.atl-owned', null, [icon('check'), t('atlas.alreadyHave')]));
-      return foot;
+      return this.ctaShell(
+        h('div.atl-owned', null, [icon('check'), t('atlas.alreadyOpenFull')]),
+        this.promise(false),
+      );
     }
-    if (!payments) return this.unavailable(foot, t('atlas.unavailable'));
+    if (!payments) {
+      const link = import.meta.env.VITE_TG_APP_LINK;
+      if (link) {
+        return this.ctaShell(
+          button(t('atlas.openTelegram'), () => window.open(link, '_blank', 'noopener'), { variant: 'secondary' }),
+          h('p.atl-note', null, t('atlas.webFooterNote')),
+        );
+      }
+      return this.ctaShell(
+        h('p.atl-note', null, t('atlas.webFooterNote')),
+        this.promise(id === 'star_pass'),
+      );
+    }
     if (this.prices && !this.prices[id]) {
-      foot.append(h('p.atl-note', null, t('atlas.soon')));
-      return foot;
+      return this.ctaShell(
+        h('p.atl-note', null, t('atlas.soon')),
+        this.promise(id === 'star_pass'),
+      );
     }
-    const [name] = dict().atlas.bundles[id] ?? [id];
-    const shortName = name.split(' · ')[0]!;
-    foot.append(this.buyButton(id, format(t('atlas.buyIt'), { name: shortName })), this.promise());
-    return foot;
+    const shortName = dict().atlas.bundleShort[id] ?? dict().atlas.bundles[id]?.[0] ?? id;
+    const label = id === 'star_pass' ? t('atlas.passBuyCta') : format(t('atlas.buyIt'), { name: shortName });
+    return this.ctaShell(
+      this.buyButton(id, label),
+      this.promise(id === 'star_pass'),
+    );
   }
 
-  private promise(): HTMLElement {
-    return h('p.atl-promise', null, [
-      h('b', null, t('atlas.promiseLead')),
-      ` ${t('atlas.promiseRest')} `,
-      h('button.link-btn.atl-terms', { type: 'button', onclick: () => void import('./legal').then(({ showLegal }) => showLegal('terms')) }, t('atlas.terms')),
+  private ctaShell(slot1: HTMLElement, slot2: HTMLElement): HTMLElement {
+    return h('footer.atl-cta', null, [
+      h('div.cta-slot1', null, slot1),
+      h('div.cta-slot2', null, slot2),
     ]);
   }
 
-  private unavailable(foot: HTMLElement, note: string): HTMLElement {
-    foot.append(h('p.atl-note', null, note));
-    const link = import.meta.env.VITE_TG_APP_LINK;
-    if (link) foot.append(button(t('atlas.openTelegram'), () => window.open(link, '_blank', 'noopener'), { variant: 'secondary' }));
-    return foot;
+  private promise(isPass = false): HTMLElement {
+    return h('p.atl-promise', null, [
+      h('b', null, t(isPass ? 'atlas.passPromiseLead' : 'atlas.promiseLead')),
+      ` ${t(isPass ? 'atlas.passPromiseRest' : 'atlas.promiseRest')} `,
+      h('button.link-btn.atl-terms', { type: 'button', onclick: () => void import('./legal').then(({ showLegal }) => showLegal('terms')) }, t('atlas.terms')),
+    ]);
   }
 
   private buyButton(id: string, label: string, variant: 'primary' | 'secondary' = 'primary'): HTMLButtonElement {
@@ -384,14 +569,36 @@ export class AtlasScreen implements Screen {
 
   // ─── Вкладка 2: Оформление (Рубашки | Небо | Вспышки) ──────────────────
 
-  private where(slot: LookCat, id: string): Node {
-    if (this.app.money.canWear(slot, id)) return document.createTextNode(id === 'classic' || id === 'night' ? t('atlas.free') : t('atlas.yours'));
+  private cosmeticStatus(slot: LookCat, id: string): { node: Node; tone: 'ok' | 'gold' | 'in' | 'path' | 'dim' } {
+    const current = slot === 'back' ? this.app.settings.cardBack : slot === 'sky' ? this.app.settings.skyTheme : this.app.settings.crossEffect;
+    if (this.app.money.canWear(slot, id)) {
+      if (current === id) return { node: document.createTextNode(t('atlas.wearing')), tone: 'ok' };
+      return { node: document.createTextNode(id === 'classic' || id === 'night' ? t('atlas.baseLook') : t('atlas.yours')), tone: 'ok' };
+    }
     const product = productForCosmetic(slot, id);
-    if (!product) return document.createTextNode(t('atlas.inPath'));
-    if (product.id === 'atlas_content' || product.id === 'atlas') return document.createTextNode(t('atlas.inAtlas'));
-    if (product.id === 'supporter') return document.createTextNode(t('atlas.atPatron'));
+    if (!product) {
+      const src = starPathCosmeticSource(slot, id);
+      if (src) {
+        return {
+          node: document.createTextNode(t(src.track === 'premium' ? 'atlas.passTier' : 'atlas.pathTier', { n: src.level })),
+          tone: 'path',
+        };
+      }
+      return { node: document.createTextNode(t('atlas.inPath')), tone: 'path' };
+    }
+    if (product.id === 'atlas_content' || product.id === 'atlas') return { node: document.createTextNode(t('atlas.inAtlas')), tone: 'in' };
+    if (product.id === 'supporter') return { node: document.createTextNode(t('atlas.atPatron')), tone: 'in' };
+    if (product.id === 'starter_pack') return { node: document.createTextNode(t('atlas.inStarter')), tone: 'in' };
     const label = this.app.platform.payments ? this.prices?.[product.id] : '';
-    return label ? priceNode(label) : document.createTextNode('—');
+    if (label) return { node: priceNode(label), tone: 'gold' };
+    return { node: document.createTextNode(this.app.platform.payments ? t('atlas.loading') : t('atlas.inAppTag')), tone: 'dim' };
+  }
+
+  private ownedCount(cat: LookCat): [number, number] {
+    const list = cat === 'back' ? BACKS : cat === 'sky' ? SKY_THEMES : CROSS_EFFECTS;
+    let have = 0;
+    for (const item of list) if (this.app.money.canWear(cat, item.id)) have++;
+    return [have, list.length];
   }
 
   private lookTab(): [HTMLElement, HTMLElement] {
@@ -399,30 +606,61 @@ export class AtlasScreen implements Screen {
     stage.setBack(this.tryBack);
     stage.setSky(this.trySky);
     const cat = this.lookCat;
+    stage.setCrossEffect(cat === 'cross' ? crossEffect(this.tryCross) : null);
+
     const activeId = cat === 'back' ? this.tryBack : cat === 'sky' ? this.trySky : this.tryCross;
     const lblKey = cat === 'back' ? 'atlas.backOne' : cat === 'sky' ? 'atlas.skyOne' : 'atlas.crossOne';
     const name = dict().cosmetic[cat][activeId] ?? activeId;
+    const st = this.cosmeticStatus(cat, activeId);
+    const mood = cat === 'cross' ? dict().atlas.crossMood[activeId] : undefined;
+
     const cap = h('div.atl-cap', null, [
-      h('span', null, [h('span.lbl', null, `${t(lblKey)} `), h('b', null, name), ' · ', this.where(cat, activeId)]),
+      h('span.atl-cap-main', null, [h('span.lbl', null, `${t(lblKey)} `), h('b', null, name), ' · ', st.node]),
+      mood ? h('span.atl-cap-sub', null, mood) : null,
     ]);
 
-    const fx = crossEffect(this.tryCross);
-    const crossOverlay = cat === 'cross'
-      ? h(`div.atl-cross-fx${this.flarePulse ? '.pulse' : ''}`, {
-          attrs: { 'aria-hidden': 'true' },
-          style: `--fx-a: ${fx.primary}; --fx-b: ${fx.secondary}`,
-        }, [h('span.cfx-h'), h('span.cfx-v'), h('span.cfx-core')])
+    const replayBtn = cat === 'cross' && !this.app.settings.reduceMotion
+      ? h('button.stage-replay', {
+          type: 'button',
+          onclick: (e: MouseEvent) => {
+            e.stopPropagation();
+            stage.replayCross();
+            this.app.svc.audio.count(10, 'xmult');
+          },
+        }, [icon('again'), t('atlas.replayFlare')])
       : null;
 
-    const catBar = h('div.atl-cats', { attrs: { role: 'tablist' } }, (['back', 'sky', 'cross'] as const).map((c) => {
+    const stageBox = h(`section.atl-stage${cat === 'cross' ? '.is-cross' : ''}`, null, [stage.el, replayBtn, cap]);
+    if (cat === 'cross') {
+      stageBox.addEventListener('click', () => {
+        stage.replayCross();
+        this.app.svc.audio.count(10, 'xmult');
+      });
+    }
+
+    const catBar = h('div.atl-cats', { attrs: { role: 'tablist' } }, LOOK_CATS.map((c, idx) => {
       const lbl = c === 'back' ? t('atlas.catBack') : c === 'sky' ? t('atlas.catSky') : t('atlas.catCross');
-      const b = h(`button.atl-cat${cat === c ? '.on' : ''}`, { type: 'button', attrs: { role: 'tab', 'aria-selected': String(cat === c) } }, lbl);
+      const [have, total] = this.ownedCount(c);
+      const on = cat === c;
+      const b = h(`button.atl-cat${on ? '.on' : ''}`, {
+        type: 'button',
+        tabIndex: on ? 0 : -1,
+        attrs: { role: 'tab', 'aria-selected': String(on) },
+      }, [lbl, h('span.cnt', null, `${have}/${total}`)]);
       b.addEventListener('click', () => {
         if (this.lookCat === c) return;
         this.lookCat = c;
-        if (c === 'cross') this.flarePulse++;
         this.app.svc.audio.click();
         this.render();
+      });
+      b.addEventListener('keydown', (e) => {
+        const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        this.lookCat = LOOK_CATS[(idx + step + LOOK_CATS.length) % LOOK_CATS.length]!;
+        this.app.svc.audio.click();
+        this.render();
+        this.el.querySelector<HTMLElement>('.atl-cat.on')?.focus();
       });
       return b;
     }));
@@ -434,16 +672,16 @@ export class AtlasScreen implements Screen {
       for (const s of SKY_THEMES) strip.append(this.item('sky', s.id, this.skySwatch(s, 50, 70)));
     } else {
       for (const c of CROSS_EFFECTS) {
-        const sw = h('span.cross-swatch', { style: `--fx-a: ${c.primary}; --fx-b: ${c.secondary}` }, [h('i.cs-h'), h('i.cs-v')]);
-        strip.append(this.item('cross', c.id, sw));
+        strip.append(this.item('cross', c.id, canvasImg(drawCrossSwatchCanvas(c, 50, 70, dpr()), 50, 70, 'cross-mini')));
       }
     }
 
+    const lede = dict().atlas.lookLedeByCat[cat] ?? t('atlas.lookLede');
     const body = h('div.atl-body.look-body', null, [
-      h('div.look-left', null, [h('section.atl-stage', null, [stage.el, crossOverlay, cap]), h('p.atl-hint', null, t('atlas.lookLede'))]),
+      h('div.look-left', null, [stageBox, h('p.atl-hint', null, rich(lede))]),
       h('div.atl-right', null, [catBar, strip]),
     ]);
-    return [body, h('footer.atl-cta', null, [this.lookAction(), h('p.atl-promise', null, t('atlas.lookPromise'))])];
+    return [body, this.ctaShell(this.lookAction(), h('p.atl-promise', null, t('atlas.lookPromise')))];
   }
 
   private watchCaption(): void {
@@ -470,13 +708,13 @@ export class AtlasScreen implements Screen {
       });
     }
     if (!product) {
-      return button(t('atlas.inPathGo'), () => void import('./star-path').then(({ showStarPath }) => showStarPath(this.app, 'path')), { variant: 'secondary', className: 'atl-look-btn' });
+      return button(h('span.btn-row', null, [icon('path'), t('atlas.inPathGo')]), () => void import('./star-path').then(({ showStarPath }) => showStarPath(this.app, 'path', () => this.render())), { variant: 'secondary', className: 'atl-look-btn' });
     }
     if (product.id === 'atlas_content' || product.id === 'supporter' || product.id === 'starter_pack') {
       const btnLabel = product.id === 'supporter'
         ? t('atlas.inSupporterGo')
         : product.id === 'starter_pack'
-          ? (dict().atlas.bundles.starter_pack?.[0] ?? t('atlas.inAtlasGo'))
+          ? t('atlas.inStarterGo')
           : t('atlas.inAtlasGo');
       return button(btnLabel, () => {
         this.selectedBundle = product.id as BundleId;
@@ -486,25 +724,26 @@ export class AtlasScreen implements Screen {
     if (app.platform.payments && this.prices?.[product.id]) {
       return this.buyButton(product.id, product.grants.length > 1 ? t('atlas.inSetGo') : format(t('atlas.buyIt'), { name }));
     }
-    return h('p.atl-note', null, app.platform.payments ? (this.prices ? t('atlas.soon') : t('atlas.loading')) : t('atlas.unavailable'));
+    return h('p.atl-note', null, app.platform.payments ? (this.prices ? t('atlas.soon') : t('atlas.loading')) : t('atlas.webFooterNote'));
   }
 
   private item(slot: LookCat, id: string, art: HTMLElement): HTMLElement {
     const trying = (slot === 'back' ? this.tryBack : slot === 'sky' ? this.trySky : this.tryCross) === id;
-    const where = this.where(slot, id);
-    const inPack = !this.app.money.canWear(slot, id) && productForCosmetic(slot, id)?.kind !== 'cosmetic';
+    const st = this.cosmeticStatus(slot, id);
     const item = h(`button.atl-item${trying ? '.on' : ''}`, {
       type: 'button',
       attrs: { role: 'option', 'aria-selected': String(trying) },
-    }, [h('span.atl-thumb', null, art), h('b', null, dict().cosmetic[slot][id] ?? id), h(`small${inPack ? '.in' : ''}`, null, where)]);
+    }, [h('span.atl-thumb', null, art), h('b', null, dict().cosmetic[slot][id] ?? id), h(`small.${st.tone}`, null, st.node)]);
     item.addEventListener('click', () => {
       if (slot === 'back') this.tryBack = id;
       else if (slot === 'sky') this.trySky = id;
       else {
+        const same = this.tryCross === id;
         this.tryCross = id;
-        this.flarePulse++;
+        if (same) this.stages.look?.replayCross();
+        this.app.svc.audio.count(10, 'xmult');
       }
-      this.app.svc.audio.click();
+      if (slot !== 'cross') this.app.svc.audio.click();
       this.render();
     });
     return item;
@@ -518,19 +757,31 @@ export class AtlasScreen implements Screen {
 
   private ticketsTab(): [HTMLElement, HTMLElement] {
     const app = this.app;
+    const uses = h('div.tk-uses', null, dict().atlas.ticketsUses.map((line) =>
+      h('div', null, [icon('check'), h('span', null, line)]),
+    ));
     const balance = h('section.atl-ticket-head', null, [
       h('div.atl-ticket-bal', null, [icon('ticket'), h('b', null, t('atlas.ticketsBalance', { n: app.money.tickets }))]),
-      h('p.atl-sub', null, t('atlas.ticketsSub')),
+      h('p.atl-ticket-sub', null, t('atlas.ticketsSub')),
+      uses,
     ]);
 
+    const hasPay = !!app.platform.payments;
     const packs = h('div.atl-tips.atl-tickets', null, TICKET_PACKS.map((id) => {
       const [name, sub] = dict().atlas.ticketPacks[id] ?? [id, ''];
       const priced = this.prices?.[id];
+      if (!hasPay) {
+        return h('div.atl-ticket-static', null, [
+          h('span.tk-name', null, [icon('ticket'), name]),
+          h('small.tk-sub', null, sub),
+          h('span.atl-row-st.dim', null, t('atlas.inAppTag')),
+        ]);
+      }
       return button(
         h('span.tip-in', null, [
           h('span.tk-name', null, [icon('ticket'), name]),
           h('small.tk-sub', null, sub),
-          priced ? priceNode(priced) : h('span.atl-row-st.dim', null, app.platform.payments ? t('atlas.loading') : '—'),
+          priced ? priceNode(priced) : h('span.atl-row-st.dim', null, t('atlas.loading')),
         ]),
         () => void this.buy(id),
         { variant: 'secondary', disabled: this.busy || !priced, className: 'atl-tip atl-ticket-card' },
@@ -548,10 +799,37 @@ export class AtlasScreen implements Screen {
 
     const body = h('div.atl-body.tickets-body', null, [
       balance,
-      h('div.atl-right', null, [h('h2.atl-section', null, t('atlas.ticketsHead')), packs, ...tips]),
+      h('div.atl-right', null, [
+        h('h2.atl-section', null, t('atlas.ticketsHead')),
+        packs,
+        h('p.atl-ticket-free', null, t('atlas.ticketsFreeNote')),
+        ...tips,
+      ]),
     ]);
-    const foot = h('footer.atl-cta', null, app.platform.payments ? [this.promise()] : []);
-    if (!app.platform.payments) this.unavailable(foot, t('atlas.unavailable'));
-    return [body, foot];
+
+    const fair = h('p.atl-promise', null, [
+      t('atlas.ticketsFairNote'),
+      hasPay ? ' ' : '',
+      hasPay ? h('button.link-btn.atl-terms', { type: 'button', onclick: () => void import('./legal').then(({ showLegal }) => showLegal('terms')) }, t('atlas.terms')) : null,
+    ]);
+
+    if (!hasPay) {
+      const link = import.meta.env.VITE_TG_APP_LINK;
+      if (link) {
+        return [body, this.ctaShell(
+          button(t('atlas.openTelegram'), () => window.open(link, '_blank', 'noopener'), { variant: 'secondary' }),
+          h('p.atl-note', null, t('atlas.ticketsFairNote')),
+        )];
+      }
+      return [body, this.ctaShell(
+        h('p.atl-note', null, t('atlas.webFooterNote')),
+        fair,
+      )];
+    }
+
+    return [body, this.ctaShell(
+      button(h('span.btn-row', null, [icon('path'), t('atlas.inPathGo')]), () => void import('./star-path').then(({ showStarPath }) => showStarPath(this.app, 'path', () => this.render())), { variant: 'secondary' }),
+      fair,
+    )];
   }
 }
