@@ -290,6 +290,12 @@ export interface RunState {
   log?: RunLog;
   /** В каком созвездии награду уже удваивали. */
   doubledAnte?: number;
+  /** В какой главе использован бесплатный переброс Обсерватории (MN.2, 1/главу). */
+  freeRerollAnte?: number;
+  /** В какой главе использован переброс Дара ночи (MN.2, 1/главу). */
+  giftRerollAnte?: number;
+  /** В какой главе использовано +1 сжигание в ночи (MN.2, 1/главу). */
+  bonusBurnAnte?: number;
   /** Сколько линий уже записано в профиль (забег после победы продолжается). */
   recordedLines?: number;
   /** Сколько Лучей Звёздного пути уже начислено за этот забег (SP.3, защита от дублей при revive/endless). */
@@ -308,6 +314,7 @@ export type GameEvent =
   | { t: 'reshuffle'; count: number }
   | { t: 'place'; card: Card; handIndex: number; cell: number }
   | { t: 'burn'; card: Card; handIndex: number }
+  | { t: 'extraBurn'; burnsLeft: number }
   | { t: 'ignite'; score: PlacementScore; scoreAfter: number }
   | { t: 'clear'; cells: number[] }
   /** Карта вспыхнувшей линии осталась на небе (политика клеток, этап хода). */

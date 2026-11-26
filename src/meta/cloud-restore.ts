@@ -5,7 +5,10 @@ function isValidProfileJson(raw: unknown): raw is string {
   if (typeof raw !== 'string' || !raw.length) return false;
   try {
     const parsed = JSON.parse(raw) as unknown;
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) && typeof (parsed as Record<string, unknown>).version === 'number';
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return false;
+    const obj = parsed as Record<string, unknown>;
+    if ('version' in obj && typeof obj.version !== 'number') return false;
+    return typeof obj.version === 'number' || typeof obj.runs === 'number';
   } catch {
     return false;
   }

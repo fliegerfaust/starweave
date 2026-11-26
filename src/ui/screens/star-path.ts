@@ -380,10 +380,6 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
 }
 
 async function claimMetaReward(app: App, placement: string): Promise<boolean> {
-  if ((app.profile.adSkipTickets ?? 0) > 0) {
-    app.profile.adSkipTickets = Math.max(0, (app.profile.adSkipTickets ?? 0) - 1);
-    app.runs.persistProfile(true);
-    return true;
-  }
-  return app.money.rewarded(placement);
+  const claim = await app.money.claimRewardedOrTicket(placement);
+  return claim.ok;
 }

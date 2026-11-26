@@ -292,12 +292,30 @@ export function banishCard(run: RunState, cardId: number): void {
   shop.banishUsed = true;
 }
 
+function restockShop(run: RunState, shop: ShopState): void {
+  const owned = new Set([...run.omens.map((o) => o.id)]);
+  shop.omens = rollOmens(run, SHOP_OMEN_SLOTS, owned);
+  shop.items = rollItems(run, SHOP_ITEM_SLOTS);
+}
+
 export function reroll(run: RunState): void {
   const shop = requireShop(run);
   if (run.pending.length) throw new RuleError('nothing');
   pay(run, shop.rerollCost);
   shop.rerollCost += 1;
-  const owned = new Set([...run.omens.map((o) => o.id)]);
-  shop.omens = rollOmens(run, SHOP_OMEN_SLOTS, owned);
-  shop.items = rollItems(run, SHOP_ITEM_SLOTS);
+  restockShop(run, shop);
+}
+
+/** Можно ли сделать бесплатный переброс лавки за ролик/билет (MN.2: 1 раз за главу, не в честном режиме). */
+export function canFreeReroll(run: RunState): boolean {
+  const fair = run.daily || !!run.archive || !!run.challenge || !!run.tutorial;
+  return run.phase === 'shop' && !!run.shop && !run.pending.length && !fair && run.freeRerollAnte !== run.ante;
+}
+
+/** Бесплатный переброс витрины Обсерватории (не тратит золото и не растит цену платного). */
+export function freeReroll(run: RunState): void {
+  if (!canFreeReroll(run)) throw new RuleError('nothing');
+  const shop = requireShop(run);
+  run.freeRerollAnte = run.ante;
+  restockShop(run, shop);
 }
