@@ -24,6 +24,7 @@ import { layoutCoach } from '../tutorial';
 import { button, confirmDialog, hideTooltip, modal, withCoin } from '../widgets';
 import { makeReorderable } from '../reorder';
 import { rich } from '../rich';
+import { uiRerollWave } from '../ui-fx';
 import { canReplaceFor, goldAfter } from '../omen-replace';
 import { firstShop, firstShopDue } from '@/tutorial/first-shop';
 import { cardThumb, deckGrid, menuButton, showCombos, showDeck, showHelp, showRunMenu } from './common';
@@ -238,6 +239,7 @@ export class ShopScreen implements Screen {
         if (ok) {
           this.app.svc.audio.bell(4);
           this.render();
+          uiRerollWave(this.app, this.el.querySelector<HTMLElement>('[data-shop="omens"]'));
           requestAnimationFrame(layoutCoach);
         } else {
           b.disabled = false;
