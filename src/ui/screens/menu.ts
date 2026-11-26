@@ -226,7 +226,7 @@ export class MenuScreen implements Screen {
     if (app.runs.hasSave && app.run?.challenge && app.run.seed === c.seed) return;
     track('challenge_open', { ante: c.ante, best: c.best, fresh: app.profile.runs === 0 });
     const sky = SKY_LIST.find((s) => s.id === c.skyId);
-    const locked = sky?.unlock.kind === 'atlas' && !app.money.purchases.has('atlas');
+    const locked = sky?.unlock.kind === 'atlas' && !(app.money.purchases.has('atlas_content') || app.money.purchases.has('atlas'));
     const stake = c.stake ? t('map.stake', { n: c.stake }) : t('menu.stakeNormal');
     const all = c.ante > 8;
     const m = modal(
@@ -298,7 +298,7 @@ export class MenuScreen implements Screen {
     const atlas = button(h('span.menu-atlas-label', null, [icon('astrolabe'), t('atlas.menu')]), () => void app.router.goAtlas('menu'), {
       variant: 'ghost',
       className: 'menu-atlas',
-      ariaLabel: app.money.purchases.has('atlas') ? `${t('atlas.menu')}, ${t('atlas.menuOwned')}` : `${t('atlas.menu')}, ${t('atlas.menuSub')}`,
+      ariaLabel: (app.money.purchases.has('atlas_content') || app.money.purchases.has('atlas')) ? `${t('atlas.menu')}, ${t('atlas.menuOwned')}` : `${t('atlas.menu')}, ${t('atlas.menuSub')}`,
     });
     let secondRow: HTMLElement = atlas;
     if (seasoned) {

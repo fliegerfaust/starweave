@@ -105,6 +105,14 @@ describe('покупки: путь оплаты', () => {
     expect(ownedProducts(db, 8)).toEqual([]);
   });
 
+  it('legacy atlas раскрывается в atlas_content, no_ads и legacy_free_revive (MN.4)', async () => {
+    const { expandOwned } = await import('../src/store/catalog');
+    const owned = expandOwned(['atlas']);
+    expect(owned.has('atlas_content')).toBe(true);
+    expect(owned.has('no_ads')).toBe(true);
+    expect(owned.has('legacy_free_revive')).toBe(true);
+  });
+
   it('обращение в поддержку уходит автору, автор отвечает /reply', async () => {
     const { db, cfg, calls } = setup();
     await handleUpdate(db, cfg, { message: { message_id: 3, chat: { id: 77, type: 'private' }, from: { id: 77, username: 'p' }, text: 'Атлас не открылся' } }, 0);

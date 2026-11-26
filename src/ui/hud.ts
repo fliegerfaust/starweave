@@ -8,6 +8,7 @@ import { COMBO_IDS, type Card, type ComboId, type NightKind, type NightState, ty
 import { dict, getLang, named, num, t } from '@/i18n';
 import type { Rect } from '@/game/layout';
 import { canvasImg, clear, dpr, h } from './dom';
+import { icon } from './icons';
 import { rich } from './rich';
 import { attachTooltip, button } from './widgets';
 
@@ -565,12 +566,39 @@ export class Hud {
     this.guideBtn.classList.toggle('attn', on);
   }
 
+  private bonusBurnMode = false;
+
   setBurnEnabled(enabled: boolean): void {
+    if (this.bonusBurnMode) {
+      this.burnBtn.disabled = false;
+      return;
+    }
     this.burnBtn.disabled = !enabled;
+  }
+
+  /**
+   * Трансформация кнопки «Сжечь · 0» -> «+1 сжигание» на своём месте (MN.5).
+   * При `active = true` перетаскивание карты на кнопку отключено, срабатывает только осознанный клик.
+   */
+  setBonusBurn(active: boolean, tickets: number): void {
+    this.bonusBurnMode = active;
+    this.burnBtn.classList.toggle('is-bonus-burn', active);
+    const lbl = this.burnBtn.querySelector('.btn-label')!;
+    if (active) {
+      this.burnBtn.disabled = false;
+      lbl.replaceChildren(h('span.rw-inline', null, [icon(tickets > 0 ? 'ticket' : 'video'), t('atlas.rwExtraBurn')]));
+    } else {
+      lbl.textContent = `${t('night.burn')} · ${this.burns.textContent ?? '0'}`;
+    }
   }
 
   /** Карту тащат: «Сжечь» становится целью броска (ready) или карта уже над ней (hover). */
   setBurnDrop(state: 'ready' | 'hover' | null): void {
+    // Защита от мисклика (UX-ревью MN.5): при 0 сжиганий drag-and-drop не запускает ролик/билет
+    if (this.bonusBurnMode) {
+      this.burnBtn.classList.remove('drop-ready', 'drop-hover');
+      return;
+    }
     this.burnBtn.classList.toggle('drop-ready', state !== null);
     this.burnBtn.classList.toggle('drop-hover', state === 'hover');
     if (state !== null) this.burnBtn.disabled = false;
