@@ -37,6 +37,11 @@ const PATHS = {
   lock: '<rect x="5.5" y="10.5" width="13" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
   addHome: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>',
   expand: '<path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/>',
+  // Звёздный путь, Билеты без рекламы, Ролик, Щит серии (SP.4 / MN.5)
+  path: '<path d="M4.5 17.5 9.5 11.5 14 14.5 19.5 6.5"/><circle cx="4.5" cy="17.5" r="1.6" fill="currentColor"/><circle cx="9.5" cy="11.5" r="1.6" fill="currentColor"/><circle cx="14" cy="14.5" r="1.6" fill="currentColor"/><circle cx="19.5" cy="6.5" r="2" fill="currentColor"/>',
+  ticket: '<path d="M4 8.5A2 2 0 0 1 6 6.5h12a2 2 0 0 1 2 2v1.8a1.7 1.7 0 0 0 0 3.4v1.8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1.8a1.7 1.7 0 0 0 0-3.4Z"/><path d="M14.5 6.8v10.4" stroke-dasharray="2 2"/>',
+  video: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m10 9 5.5 3-5.5 3Z"/>',
+  shield: '<path d="M12 3.5 5 6.5v5.2c0 4.4 3 7.6 7 8.8 4-1.2 7-4.4 7-8.8V6.5Z"/><path d="m9.2 12 2 2 3.8-4"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;
