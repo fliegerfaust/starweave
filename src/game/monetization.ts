@@ -77,6 +77,7 @@ export class Monetization {
       let changedProfile = false;
       if (def?.tickets && (!isPermanent(productId) || !already)) {
         grantTickets(this.app.profile, def.tickets);
+        track('ticket_earn', { source: `iap:${productId}`, count: def.tickets, balance: this.tickets });
         changedProfile = true;
       }
       if (def?.passDays) {
@@ -143,6 +144,7 @@ export class Monetization {
     }
     if ((opts.preferTicket ?? true) && spendTicket(this.app.profile)) {
       this.app.runs.persistProfile(true);
+      track('ticket_spend', { placement, balance: this.tickets });
       return { ok: true, via: 'ticket' };
     }
     if (!this.rewardedOffer) return { ok: false };
