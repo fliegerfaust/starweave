@@ -615,7 +615,7 @@ export class AtlasScreen implements Screen {
     const mood = cat === 'cross' ? dict().atlas.crossMood[activeId] : undefined;
 
     const cap = h('div.atl-cap', null, [
-      h('span.atl-cap-main', null, [h('span.lbl', null, `${t(lblKey)} `), h('b', null, name), ' · ', st.node]),
+      h('span.atl-cap-main', null, [h('span.lbl', null, `${t(lblKey)} `), h('b', null, name), h(`span.atl-cap-st.${st.tone}`, null, st.node)]),
       mood ? h('span.atl-cap-sub', null, mood) : null,
     ]);
 
