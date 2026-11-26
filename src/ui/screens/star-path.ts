@@ -1,6 +1,7 @@
 import { track } from '@/analytics';
 import type { App } from '@/game/app';
 import { dict, named, num, t } from '@/i18n';
+import { todayKey } from '@/meta/profile';
 import {
   ALL_QUESTS_BONUS_RAYS,
   canDoubleQuestToday,
@@ -264,6 +265,19 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
     }));
 
     const streakActs: HTMLElement[] = [];
+    if (streakRestorable) {
+      const canUse = (p.adSkipTickets ?? 0) > 0 || app.money.rewardedOffer;
+      if (canUse) {
+        streakActs.push(button(t('sp.streakRestore', { n: (st.brokenFrom ?? 1) + 1 }), async () => {
+          const ok = await claimMetaReward(app, 'streak_restore');
+          if (!ok) return;
+          restoreStreak(p);
+          track('streak_claim', { day: p.streak?.count ?? 1, rays: 0, tickets: 0, restored: true });
+          app.runs.persistProfile(true);
+          renderAll();
+        }, { variant: streakClaimable ? 'secondary' : 'primary' }));
+      }
+    }
     if (streakClaimable) {
       streakActs.push(button(t('sp.streakClaim', { n: activeDay }), () => {
         const res = claimStreakToday(p, { passActive: active });
@@ -274,18 +288,6 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
         app.runs.persistProfile(res.ticketsAdded > 0);
         renderAll();
       }));
-    } else if (streakRestorable) {
-      const canUse = (p.adSkipTickets ?? 0) > 0 || app.money.rewardedOffer;
-      if (canUse) {
-        streakActs.push(button(t('sp.streakRestore', { n: (st.brokenFrom ?? 1) + 1 }), async () => {
-          const ok = await claimMetaReward(app, 'streak_restore');
-          if (!ok) return;
-          restoreStreak(p);
-          track('streak_claim', { day: p.streak?.count ?? 1, rays: 0, tickets: 0, restored: true });
-          app.runs.persistProfile(true);
-          renderAll();
-        }, { variant: 'secondary' }));
-      }
     }
 
     const shieldLine = h('p.sp-shield', null, [
@@ -363,9 +365,14 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
     }));
 
     const left = untilMidnight();
+    const streakSub = streakClaimable
+      ? t('sp.streakClaim', { n: activeDay })
+      : st.lastClaimDate === todayKey()
+        ? t('sp.streakDone', { n: activeDay })
+        : t('sp.streakNeedPlay');
     body.replaceChildren(
       h('section.sp-sec', null, [
-        h('h3.gb-section', null, [t('sp.streakHead'), h('small', null, streakClaimable ? t('sp.streakClaim', { n: activeDay }) : t('sp.streakNeedPlay'))]),
+        h('h3.gb-section', null, [t('sp.streakHead'), h('small', null, streakSub)]),
         streakGrid,
         shieldLine,
         streakActs.length ? h('div.sp-streak-acts', null, streakActs) : null,

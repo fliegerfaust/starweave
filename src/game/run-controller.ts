@@ -59,7 +59,7 @@ export class RunController {
   }
 
   /** Лучи, начисленные за текущий забег (для полосы прогресса в итогах SP.4). */
-  runRaysEarned = 0;
+  runRaysEarned = this.run?.recordedRays ?? 0;
   /** Отметка старта текущей ночи для активного времени ночи (RV.2). */
   private nightStartedAt = 0;
 
