@@ -9,6 +9,9 @@ import { challengeOf, challengeScore, compareToChallenge, encodeChallenge } from
 import { ROUTES_UNLOCK } from '@/core/content/pools';
 import { COLLECTIBLE_COMBOS, dailyNumber, isUnlocked } from '@/meta/profile';
 import { findsSince } from '@/meta/collection';
+import { unclaimedQuestsCount } from '@/meta/quests';
+import { starPathProgress } from '@/meta/star-path';
+import { canClaimStreakToday } from '@/meta/streak';
 import { track } from '@/analytics';
 import { named, num, t } from '@/i18n';
 import { h } from '../dom';
@@ -403,10 +406,12 @@ export class NightScreen implements Screen {
         sceneRibbon(t('over.lostTitle'), run.daily ? `${t('menu.daily')} · ${reached}` : reached, true),
         path,
         night ? sceneTally(night.score, night.target) : null,
+        this.progressRow(),
         isRecord ? sceneRows([[t('over.record'), num(run.stats.bestPlacement)]], { gold: true }) : null,
         this.findsRow(),
         this.challengeVersus(false),
         h('p.scene-tip', null, [icon('bulb'), h('span', null, lostTip(run))]),
+        this.compactStats(run),
         statsTable(run),
       ],
       acts: [
@@ -438,9 +443,11 @@ export class NightScreen implements Screen {
         path ? null : chapterChain(),
         sceneRibbon(t('over.winTitle'), t('over.winSub', { sky: named('sky', run.skyId).name, stake: stake ? t('map.stake', { n: stake }) : t('menu.stakeNormal') })),
         path,
+        this.progressRow(),
         run.stats.bestPlacement > this.app.runs.bestBefore ? sceneRows([[t('over.record'), num(run.stats.bestPlacement)]], { gold: true }) : null,
         this.findsRow(),
         this.challengeVersus(true),
+        this.compactStats(run),
         statsTable(run),
       ],
       acts: [
@@ -474,6 +481,51 @@ export class NightScreen implements Screen {
     const f = finds[0]!;
     track('collection_hook', { from: 'over', kind: f.kind, n: finds.length });
     showCollection(this.app.profile, `${f.kind}-${f.id}`);
+  }
+
+  /** Блок прогресса Звёздного пути и заданий в итогах забега (SP.4, вариант 2A). */
+  private progressRow(): HTMLElement | null {
+    if (this.run.tutorial) return null;
+    const p = this.app.profile;
+    const prog = starPathProgress(p.starPath?.xp ?? 0);
+    const rays = this.app.runs.runRaysEarned;
+    const qReady = unclaimedQuestsCount(p) + (canClaimStreakToday(p) ? 1 : 0);
+    if (rays <= 0 && qReady <= 0 && prog.xp <= 0) return null;
+    const pct = Math.round(prog.ratio * 100);
+    const open = (tab: 'path' | 'quests') => {
+      this.app.svc.audio.click();
+      void import('./star-path').then(({ showStarPath }) => showStarPath(this.app, tab));
+    };
+    const pathBtn = h('button.over-sp-row', { type: 'button' }, [
+      h('span.over-sp-top', null, [
+        h('span.over-sp-lbl', null, [icon('path'), t('sp.overPath', { lvl: prog.level })]),
+        rays > 0 ? h('b.over-sp-add', null, t('sp.raysShort', { n: rays })) : icon('chevron', 'icon over-sp-chev'),
+      ]),
+      h('span.over-sp-bar', { attrs: { 'aria-hidden': 'true' } }, h('i', { style: { width: `${pct}%` } })),
+    ]);
+    pathBtn.addEventListener('click', () => open('path'));
+
+    const questBtn = qReady > 0
+      ? (() => {
+          const qb = h('button.over-sp-q', { type: 'button' }, [
+            h('span', null, [icon('check'), t('sp.overQuests', { n: qReady })]),
+            icon('chevron', 'icon over-sp-chev'),
+          ]);
+          qb.addEventListener('click', () => open('quests'));
+          return qb;
+        })()
+      : null;
+
+    return h('div.over-progress', null, [pathBtn, questBtn]);
+  }
+
+  /** 1-строчная сводка статов для низких экранов <=700px (iPhone SE, Пикабу 580px, SP.4 2A). */
+  private compactStats(run: RunState): HTMLElement {
+    return h('div.stats-compact', null, [
+      h('span', null, t('sp.overStatNights', { n: run.stats.nightsWon })),
+      h('span', null, t('sp.overStatBest', { n: num(run.stats.bestPlacement) })),
+      h('span', null, t('sp.overStatGold', { n: num(run.stats.goldEarned) })),
+    ]);
   }
 
   /** Находки забега: «Новое в Коллекции 3», знаки находок и стрелка; касание открывает Коллекцию. */
