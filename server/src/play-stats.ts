@@ -18,7 +18,7 @@ export const IDLE_GAP = 5 * 60 * 1000;
  * долей Зала славы, перерисовка холстов, сворачивание, вход в Обсерваторию после ночи. Сюда же
  * автостарт обучения и его первый шаг «shortRow» — он показывается сам; действие — следующий шаг.
  */
-const PASSIVE = new Set(['app_open', 'perf', 'hall_snap', 'canvas_restore', 'fx_layer', 'app_hide', 'shop_open']);
+const PASSIVE = new Set(['app_open', 'perf', 'hall_snap', 'canvas_restore', 'fx_layer', 'app_hide', 'shop_open', 'offer_show']);
 const passive = (name: string, params: () => Record<string, unknown>): boolean => {
   if (PASSIVE.has(name)) return true;
   if (name === 'tutorial_start') return str(params().source) === 'auto';
@@ -59,6 +59,12 @@ export interface Play {
   /** buckets — сыгранные сессии по длине, границы SESSION_BUCKETS. */
   sessions: { all: number; bounce: number; played: number; medianMin: number | null; meanMin: number | null; buckets: number[] };
   perPlayerDayMin: number | null;
+  /** Медиана длительности одной ночи, секунды (RV.2: по active_sec или night_start→night_end). */
+  nightMedianSec: number | null;
+  /** Среднее число сыгранных сессий на активного игрока в день за период (RV.2). */
+  sessionsPerDau: number | null;
+  /** Липкость аудитории: средний DAU / WAU за последние 7 дней, % (RV.2). */
+  stickiness: number | null;
   week: Week;
   prevWeek: Week;
   nowInGame: number;
@@ -133,10 +139,12 @@ export function computePlay(db: Db, now: number, from: number): Play {
   const errorVersions = [...versions].sort(cmpVersion).slice(-ERROR_VERSIONS);
   const recent = errorVersions.length ? `AND version IN (${errorVersions.map((x) => `'${x.replace(/'/g, "''")}'`).join(', ')})` : 'AND 0';
 
-  // ── Сессии потоком: активное время, ошибки ───────────────────────────────
+  // ── Сессии потоком: активное время, ошибки, длительность ночей ──────────
   const perDay = new Map<string, number>(); // `${client}|${день}` → активные минуты
+  const dauDays = new Map<number, Set<string>>(); // день → уникальные клиенты (для DAU/WAU и сессий/DAU)
+  const nightSecs: number[] = [];
   const sessions: { start: number; platform: string; min: number; acted: boolean; crash: boolean; recent: boolean }[] = [];
-  let cur: { id: string; client: string; platform: string; start: number; last: number; ms: number; shown: number; acted: boolean; crash: boolean; recent: boolean } | null = null;
+  let cur: { id: string; client: string; platform: string; start: number; last: number; ms: number; shown: number; acted: boolean; crash: boolean; recent: boolean; nightStart: number | null } | null = null;
   const close = () => {
     if (!cur) return;
     // Длина — по времени на экране из app_hide (SA.6), если игра его прислала; иначе по паузам событий
@@ -152,7 +160,7 @@ export function computePlay(db: Db, now: number, from: number): Play {
     const name = str(r.name);
     if (!cur || cur.id !== str(r.session)) {
       close();
-      cur = { id: str(r.session), client: str(r.client), platform: str(r.platform), start: ts, last: ts, ms: 0, shown: 0, acted: false, crash: false, recent: false };
+      cur = { id: str(r.session), client: str(r.client), platform: str(r.platform), start: ts, last: ts, ms: 0, shown: 0, acted: false, crash: false, recent: false, nightStart: null };
     }
     const gap = ts - cur.last;
     if (gap > 0 && gap <= IDLE_GAP) {
@@ -161,10 +169,25 @@ export function computePlay(db: Db, now: number, from: number): Play {
       perDay.set(key, (perDay.get(key) ?? 0) + gap / 60000);
     }
     cur.last = ts;
+    const d = dayOf(ts);
+    let set = dauDays.get(d);
+    if (!set) dauDays.set(d, (set = new Set()));
+    set.add(cur.client);
     if (!passive(name, () => parse(r.params))) cur.acted = true;
     if (recentVersions.has(str(r.version))) cur.recent = true;
     if (name === 'js_error') cur.crash = true;
     if (name === 'app_hide') cur.shown += Math.max(0, num(parse(r.params).ms));
+    if (name === 'night_start') cur.nightStart = ts;
+    else if (name === 'night_end' && ts >= from) {
+      const p = parse(r.params);
+      const explicit = num(p.active_sec);
+      if (explicit > 0) nightSecs.push(explicit);
+      else if (cur.nightStart !== null) {
+        const diff = ts - cur.nightStart;
+        if (diff > 0 && diff <= IDLE_GAP) nightSecs.push(Math.round(diff / 1000));
+      }
+      cur.nightStart = null;
+    }
   }
   close();
 
@@ -379,6 +402,20 @@ export function computePlay(db: Db, now: number, from: number): Play {
     exists('feature_unlock')
       ? { name: 'Лестница открытий', since: '0.7.6', available: players('1', '0.7.6'), met: null, used: players(`name = 'feature_unlock'`) }
       : { name: 'Лестница открытий', since: '0.7.6', available: players('1', '0.7.6'), met: null, used: null, need: 'feature_unlock' },
+    {
+      name: 'Звёздный путь и задания',
+      since: '0.7.24',
+      available: players(`name = 'app_open'`, '0.7.24'),
+      met: players(`name IN ('pass_level_up', 'quest_complete')`, '0.7.24'),
+      used: players(`name IN ('pass_claim', 'quest_claim', 'streak_claim')`, '0.7.24'),
+    },
+    {
+      name: 'Билеты без рекламы',
+      since: '0.7.24',
+      available: players(`name = 'app_open'`, '0.7.24'),
+      met: players(`name = 'ticket_earn'`, '0.7.24'),
+      used: players(`name = 'ticket_spend'`, '0.7.24'),
+    },
   ];
 
   // ── Знамения: покупки и до какой главы доходят забеги с ними ─────────────
@@ -418,6 +455,23 @@ export function computePlay(db: Db, now: number, from: number): Play {
     })
     .sort((a, b) => b.runs - a.runs);
 
+  let dauSum = 0;
+  for (const [d, set] of dauDays) {
+    if (d >= fromDay && d <= today) dauSum += set.size;
+  }
+  const sessionsPerDau = dauSum > 0 ? round1(played.length / dauSum) : null;
+  const weekClients = new Set<string>();
+  let weekDauSum = 0;
+  let weekDaysWithData = 0;
+  for (let d = today - 6; d <= today; d++) {
+    const set = dauDays.get(d);
+    if (!set || set.size === 0) continue;
+    weekDaysWithData++;
+    weekDauSum += set.size;
+    for (const c of set) weekClients.add(c);
+  }
+  const stickiness = weekClients.size > 0 && weekDaysWithData > 0 ? round1(((weekDauSum / weekDaysWithData) / weekClients.size) * 100) : null;
+
   return {
     sessions: {
       all: inPeriod.length,
@@ -428,6 +482,9 @@ export function computePlay(db: Db, now: number, from: number): Play {
       buckets: [...SESSION_BUCKETS, Infinity].map((hi, i) => lengths.filter((m) => m < hi && m >= (SESSION_BUCKETS[i - 1] ?? 0)).length),
     },
     perPlayerDayMin: round1(median(dayMinutes(fromDay, today))),
+    nightMedianSec: round1(median(nightSecs)),
+    sessionsPerDau,
+    stickiness,
     week: week(weekStart, now + 1),
     prevWeek: week(prevStart, weekStart),
     nowInGame: num(one('SELECT COUNT(DISTINCT client) AS n FROM counted WHERE ts >= ?', now - IDLE_GAP).n),

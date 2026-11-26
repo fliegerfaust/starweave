@@ -4185,3 +4185,57 @@ html.calm .atl-cross-fx.pulse { animation: none; }
 .tk-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--ink); }
 .tk-name svg { width: 16px; height: 16px; color: var(--gold); }
 .tk-sub { font-size: 12px; color: var(--ink-dim); font-weight: 500; }
+
+/* ─── Ревью-режим монетизации (RV.1: VITE_REVIEW_MONETIZATION / ?review=1) ─ */
+.rv-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: grid;
+  place-items: center;
+  padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
+  background: rgb(6 5 18 / 0.88);
+}
+.rv-card {
+  width: min(380px, 100%);
+  display: grid;
+  gap: 14px;
+  padding: 22px 20px;
+  border-radius: 20px;
+  background: #141234;
+  border: 1px solid rgb(var(--gold-rgb) / 0.36);
+  text-align: center;
+}
+.rv-tag {
+  font: 700 11px/1.2 var(--font-body);
+  letter-spacing: 0.14em;
+  color: var(--gold);
+}
+.rv-title {
+  margin: 0;
+  font: 400 22px/1.2 var(--font-display);
+  color: var(--gold-hi);
+}
+.rv-sub {
+  margin: 0;
+  font: 500 14px/1.45 var(--font-body);
+  color: var(--ink-dim);
+}
+.rv-count { color: var(--ink); }
+.rv-bar {
+  height: 6px;
+  border-radius: 99px;
+  background: rgb(255 255 255 / 0.12);
+  overflow: hidden;
+}
+.rv-bar i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+  transition: width 0.1s linear;
+}
+.rv-acts {
+  display: grid;
+  gap: 8px;
+}
+.rv-acts .btn { width: 100%; min-height: 46px; }

@@ -47,6 +47,8 @@ export interface EventMap {
     lines: number;
     /** Сколько забегов было до этого: первая ночь новичка — `runs` 0, глава 1 (SA.4). */
     runs: number;
+    /** Сколько активных секунд длилась ночь (RV.2). */
+    active_sec?: number;
   };
   run_end: { result: 'lost' | 'abandon' | 'victory'; ante: number; nights: number; lines: number; best: number; crosses: number; omens: string };
 
@@ -75,6 +77,18 @@ export interface EventMap {
   store_open: { from: string };
   purchase_start: { product: string };
   purchase_result: { product: string; result: 'paid' | 'cancelled' | 'failed' | 'unavailable' };
+  /** Билеты без рекламы и офферы (RV.2). */
+  ticket_earn: { source: string; count: number; balance: number };
+  ticket_spend: { placement: string; balance: number };
+  offer_show: { offer: string; from: string };
+  offer_click: { offer: string; from: string };
+
+  // ── Удержание: Звёздный путь, задания, серия (SP / RV.2) ───────────────
+  quest_complete: { id: string; slot: number };
+  quest_claim: { id: string; rays: number; doubled: boolean };
+  pass_level_up: { level: number; xp: number };
+  pass_claim: { level: number; track: 'free' | 'premium'; reward: string };
+  streak_claim: { day: number; rays: number; tickets: number; restored?: boolean };
 
   // ── Понятность ─────────────────────────────────────────────────────────
   guide_open: { focus: string };
