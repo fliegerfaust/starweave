@@ -834,6 +834,7 @@ export const ru = {
   } as Record<string, [string, string]>,
   atlas: {
     menu: 'Звёздный атлас',
+    menuShort: 'Магазин',
     menuSub: 'архив вызовов · новая колода',
     menuOwned: 'открыт',
     title: 'Звёздный атлас',

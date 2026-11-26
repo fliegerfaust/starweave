@@ -1,5 +1,7 @@
+import { track } from '@/analytics';
 import type { App } from '@/game/app';
 import { dict, named, num, t } from '@/i18n';
+import { todayKey } from '@/meta/profile';
 import {
   ALL_QUESTS_BONUS_RAYS,
   canDoubleQuestToday,
@@ -146,13 +148,13 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
     const prog = starPathProgress(sp.xp);
     const active = passActive();
 
-    const makeCell = (level: number, track: 'free' | 'premium', reward: TierReward) => {
-      const bag = track === 'free' ? sp.claimedFree : sp.claimedPremium;
+    const makeCell = (level: number, lane: 'free' | 'premium', reward: TierReward) => {
+      const bag = lane === 'free' ? sp.claimedFree : sp.claimedPremium;
       const done = bag.includes(level);
-      const lockedPass = track === 'premium' && !active;
+      const lockedPass = lane === 'premium' && !active;
       const lockedLvl = level > prog.level;
       const ready = !done && !lockedPass && !lockedLvl;
-      const cls = `sp-cell.${track}${done ? '.is-done' : ready ? '.is-ready' : '.is-lock'}`;
+      const cls = `sp-cell.${lane}${done ? '.is-done' : ready ? '.is-ready' : '.is-lock'}`;
       const label = rewardLabel(reward);
 
       if (ready) {
@@ -161,8 +163,10 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
           h('span.sp-cell-st', null, t('sp.claim')),
         ]);
         b.addEventListener('click', () => {
-          const out = claimStarPathTier(p, level, track, active);
+          const out = claimStarPathTier(p, level, lane, active);
           if (!out.claimed) return;
+          track('pass_claim', { level, track: lane, reward: reward.kind });
+          if (out.ticketsAdded > 0) track('ticket_earn', { source: `path:${level}:${lane}`, count: out.ticketsAdded, balance: app.money.tickets });
           app.svc.audio.bell(5);
           app.runs.persistProfile(out.ticketsAdded > 0);
           toast(label, 'info');
@@ -213,6 +217,8 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
       acts.push(button(t('sp.claimAll', { n: readyTotal }), () => {
         const res = claimAllStarPath(p, active);
         if (!res.count) return;
+        track('pass_claim', { level: prog.level, track: active ? 'premium' : 'free', reward: `batch:${res.count}` });
+        if (res.ticketsAdded > 0) track('ticket_earn', { source: 'path:batch', count: res.ticketsAdded, balance: app.money.tickets });
         app.svc.audio.bell(6);
         app.runs.persistProfile(res.ticketsAdded > 0);
         toast(t('sp.claimAll', { n: res.count }), 'info');
@@ -259,25 +265,29 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
     }));
 
     const streakActs: HTMLElement[] = [];
-    if (streakClaimable) {
-      streakActs.push(button(t('sp.streakClaim', { n: activeDay }), () => {
-        const res = claimStreakToday(p, { passActive: active });
-        if (!res.ok) return;
-        app.svc.audio.bell(5);
-        app.runs.persistProfile(res.ticketsAdded > 0);
-        renderAll();
-      }));
-    } else if (streakRestorable) {
+    if (streakRestorable) {
       const canUse = (p.adSkipTickets ?? 0) > 0 || app.money.rewardedOffer;
       if (canUse) {
         streakActs.push(button(t('sp.streakRestore', { n: (st.brokenFrom ?? 1) + 1 }), async () => {
           const ok = await claimMetaReward(app, 'streak_restore');
           if (!ok) return;
           restoreStreak(p);
+          track('streak_claim', { day: p.streak?.count ?? 1, rays: 0, tickets: 0, restored: true });
           app.runs.persistProfile(true);
           renderAll();
-        }, { variant: 'secondary' }));
+        }, { variant: streakClaimable ? 'secondary' : 'primary' }));
       }
+    }
+    if (streakClaimable) {
+      streakActs.push(button(t('sp.streakClaim', { n: activeDay }), () => {
+        const res = claimStreakToday(p, { passActive: active });
+        if (!res.ok) return;
+        track('streak_claim', { day: res.day, rays: res.raysAdded, tickets: res.ticketsAdded });
+        if (res.ticketsAdded > 0) track('ticket_earn', { source: `streak:${res.day}`, count: res.ticketsAdded, balance: app.money.tickets });
+        app.svc.audio.bell(5);
+        app.runs.persistProfile(res.ticketsAdded > 0);
+        renderAll();
+      }));
     }
 
     const shieldLine = h('p.sp-shield', null, [
@@ -311,7 +321,8 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
               b2.disabled = false;
               return;
             }
-            claimDailyQuest(p, idx, { doubled: true, passActive: active });
+            const qRes = claimDailyQuest(p, idx, { doubled: true, passActive: active });
+            track('quest_claim', { id: item.id, rays: qRes.raysAdded, doubled: true });
             app.svc.audio.bell(6);
             app.runs.persistProfile(true);
             renderAll();
@@ -320,7 +331,8 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
         }
         const b1 = h('button.sp-qbtn.claim', { type: 'button' }, t('sp.claim'));
         b1.addEventListener('click', () => {
-          claimDailyQuest(p, idx, { passActive: active });
+          const qRes = claimDailyQuest(p, idx, { passActive: active });
+          track('quest_claim', { id: item.id, rays: qRes.raysAdded, doubled: false });
           app.svc.audio.bell(5);
           app.runs.persistProfile();
           renderAll();
@@ -353,9 +365,14 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
     }));
 
     const left = untilMidnight();
+    const streakSub = streakClaimable
+      ? t('sp.streakClaim', { n: activeDay })
+      : st.lastClaimDate === todayKey()
+        ? t('sp.streakDone', { n: activeDay })
+        : t('sp.streakNeedPlay');
     body.replaceChildren(
       h('section.sp-sec', null, [
-        h('h3.gb-section', null, [t('sp.streakHead'), h('small', null, streakClaimable ? t('sp.streakClaim', { n: activeDay }) : t('sp.streakNeedPlay'))]),
+        h('h3.gb-section', null, [t('sp.streakHead'), h('small', null, streakSub)]),
         streakGrid,
         shieldLine,
         streakActs.length ? h('div.sp-streak-acts', null, streakActs) : null,

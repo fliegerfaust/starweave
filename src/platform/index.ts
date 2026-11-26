@@ -9,22 +9,30 @@ export { FEATURES, resolveFeatures, type Feature, type Features } from './featur
  * Telegram — по параметрам запуска: Mini App открывает тот же сайт, что и браузер.
  */
 export async function createPlatform(): Promise<Platform> {
+  const reviewMode =
+    import.meta.env.VITE_REVIEW_MONETIZATION === '1' ||
+    (import.meta.env.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).get('review') === '1');
+  const finish = async (p: Platform): Promise<Platform> => {
+    if (!reviewMode) return p;
+    const { wrapReviewMonetization } = await import('./review-monetization');
+    return wrapReviewMonetization(p);
+  };
   if (import.meta.env.VITE_PLATFORM === 'yandex') {
     const { YandexPlatform } = await import('./yandex');
-    return new YandexPlatform();
+    return finish(new YandexPlatform());
   }
   if (import.meta.env.VITE_PLATFORM === 'pikabu') {
     const { PikabuPlatform } = await import('./pikabu');
-    return new PikabuPlatform();
+    return finish(new PikabuPlatform());
   }
   if (import.meta.env.VITE_PLATFORM === 'android') {
     const { AndroidPlatform } = await import('./android');
-    return new AndroidPlatform();
+    return finish(new AndroidPlatform());
   }
   const { isTelegramLaunch } = await import('./telegram');
   if (isTelegramLaunch()) {
     const { TelegramPlatform } = await import('./telegram');
-    return new TelegramPlatform();
+    return finish(new TelegramPlatform());
   }
-  return new WebPlatform();
+  return finish(new WebPlatform());
 }

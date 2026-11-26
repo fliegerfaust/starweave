@@ -59,7 +59,9 @@ export class RunController {
   }
 
   /** Лучи, начисленные за текущий забег (для полосы прогресса в итогах SP.4). */
-  runRaysEarned = 0;
+  runRaysEarned = this.run?.recordedRays ?? 0;
+  /** Отметка старта текущей ночи для активного времени ночи (RV.2). */
+  private nightStartedAt = 0;
 
   /**
    * Событие прогресса — в профиль через `meta/progress.ts`, профиль — на устройство и в
@@ -75,6 +77,16 @@ export class RunController {
     if (ev.e === 'runStart') this.runRaysEarned = 0;
     const result = recordEvent(this.app.profile, run, ev, { owned: this.app.money.purchases.owned });
     if (result.raysAdded) this.runRaysEarned += result.raysAdded;
+    if (result.levelUp) {
+      track('pass_level_up', { level: result.levelUp, xp: this.app.profile.starPath?.xp ?? 0 });
+    }
+    if (result.questsDone?.length) {
+      const quests = this.app.profile.quests?.quests ?? [];
+      for (const qid of result.questsDone) {
+        const slot = quests.findIndex((q) => q.id === qid);
+        track('quest_complete', { id: qid, slot: slot >= 0 ? slot : 0 });
+      }
+    }
     if (result.changed) {
       this.persistProfile();
       this.checkFeats(announce && !run.tutorial);
@@ -238,6 +250,7 @@ export class RunController {
   private doBeginNight(): void {
     const run = this.run!;
     apply(run, { c: 'startNight' });
+    this.nightStartedAt = Date.now();
     if (run.tutorial) applyTutorialNight(run, run.chapter.path.length);
     else track('night_start', { ante: run.ante, night: run.night!.kind, boss: run.night!.bossId ?? '', gentle: !!run.night!.gentle });
     this.progress({ e: 'nightStart' });
@@ -287,6 +300,7 @@ export class RunController {
   private trackNightEnd(won: boolean): void {
     const run = this.run!;
     const n = run.night!;
+    const sec = this.nightStartedAt > 0 ? Math.min(3600, Math.max(1, Math.round((Date.now() - this.nightStartedAt) / 1000))) : undefined;
     track('night_end', {
       ante: run.ante,
       night: n.kind,
@@ -300,6 +314,7 @@ export class RunController {
       burns_left: n.burnsLeft,
       lines: n.linesIgnited,
       runs: this.app.profile.runs,
+      ...(sec !== undefined ? { active_sec: sec } : {}),
     });
   }
 

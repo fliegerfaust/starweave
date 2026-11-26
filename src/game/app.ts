@@ -88,6 +88,7 @@ export class App {
       hold: 0,
       gl: null,
       impact: this.features.cosmicFx || (import.meta.env.DEV && impactFromUrl() === 'cosmos') ? 'cosmos' : 'none',
+      crossEffect: { primary: '#ffe6a8', secondary: '#7fe0ff' },
     };
     renderer.onResize(() => res.gl?.resize(renderer.width, renderer.height, renderer.dpr));
     if (res.impact !== 'none') {

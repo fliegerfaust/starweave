@@ -637,10 +637,17 @@ export class Presenter {
         this.audio.count(10 + i, 'xmult');
         this.scene.svc.haptics.play('countX');
         shake(this.world, 0.25);
-        // Крест — ещё одно кольцо, розовое, как множитель: двойная линия — двойной счёт
-        if (this.flare && step.source.kind === 'chain') {
+        // Крест — вспышка выбранного облика Вспышки Креста (MN.4 / SP.2)
+        if (step.source.kind === 'chain') {
           const lb = scene.layout.board;
-          shockwave(this.world, { x: lb.x + lb.w / 2, y: lb.y + lb.h / 2 }, Math.hypot(lb.w, lb.h) * 0.8, 'rgba(255,107,139,0.9)', 0.6 / this.speed);
+          const cfx = this.world.res.crossEffect;
+          const reach = Math.hypot(lb.w, lb.h) * 0.8;
+          if (this.impact.on) this.impact.line(bc, cfx.primary);
+          shockwave(this.world, bc, reach, cfx.primary, 0.65 / this.speed);
+          if (this.flare) {
+            shockwave(this.world, bc, reach * 0.65, cfx.secondary, 0.52 / this.speed, 0.08 / this.speed);
+            burst(this.world, bc.x, bc.y, cfx.primary, { count: 18, speed: 320, colors: [cfx.primary, cfx.secondary, '#ffffff'] });
+          }
         }
         await this.wait(0.45 * this.pace);
       }

@@ -1,5 +1,5 @@
 import { setCardBack } from '@/art/card';
-import { SKY_THEMES, isFreeCosmetic, skyTheme } from '@/art/cosmetics';
+import { SKY_THEMES, crossEffect, isFreeCosmetic, skyTheme } from '@/art/cosmetics';
 import { track } from '@/analytics';
 import { grantTickets, spendTicket } from '@/meta/profile';
 import type { AdOutcome, Platform, PurchaseResult } from '@/platform';
@@ -77,6 +77,7 @@ export class Monetization {
       let changedProfile = false;
       if (def?.tickets && (!isPermanent(productId) || !already)) {
         grantTickets(this.app.profile, def.tickets);
+        track('ticket_earn', { source: `iap:${productId}`, count: def.tickets, balance: this.tickets });
         changedProfile = true;
       }
       if (def?.passDays) {
@@ -102,6 +103,8 @@ export class Monetization {
     setCardBack(back);
     const sky = this.canWear('sky', settings.skyTheme) ? settings.skyTheme : 'night';
     this.app.svc.starfield.setTheme(sky, skyTheme(sky).palette, SKY_THEMES.findIndex((t) => t.id === sky));
+    const cross = this.canWear('cross', settings.crossEffect) ? settings.crossEffect : 'classic';
+    this.app.svc.world.res.crossEffect = crossEffect(cross);
   }
 
   /** Купленный no_ads (или старый atlas) убирает межстраничную рекламу. */
@@ -143,6 +146,7 @@ export class Monetization {
     }
     if ((opts.preferTicket ?? true) && spendTicket(this.app.profile)) {
       this.app.runs.persistProfile(true);
+      track('ticket_spend', { placement, balance: this.tickets });
       return { ok: true, via: 'ticket' };
     }
     if (!this.rewardedOffer) return { ok: false };

@@ -138,7 +138,7 @@ export class AtlasScreen implements Screen {
   }
 
   private bundleOwned(id: BundleId): boolean {
-    if (id === 'starter_pack') return this.app.money.purchases.has('starter_pack') || this.app.money.adFree;
+    if (id === 'starter_pack') return this.app.money.purchases.paid('starter_pack');
     if (id === 'no_ads') return this.app.money.adFree;
     if (id === 'atlas_content') return this.ownedAtlas;
     if (id === 'supporter') return this.app.money.purchases.has('supporter');
@@ -238,7 +238,7 @@ export class AtlasScreen implements Screen {
     });
     const backArt = cardBack(104, dpr(), back);
     stack.append(canvasImg(backArt, 104 * 1.24, (104 / 0.7) * 1.24, 'atl-backc'));
-    const glint = h('i.atl-glint');
+    const glint = h('i.atl-glint', { attrs: { 'aria-hidden': 'true' } });
     void glintMask(back, backArt).then((url) => glint.style.setProperty('--m', `url(${url})`));
     glint.style.setProperty('--gh', String((backArt.height / backArt.width).toFixed(4)));
     stack.append(glint);
@@ -327,7 +327,8 @@ export class AtlasScreen implements Screen {
       return foot;
     }
     const [name] = dict().atlas.bundles[id] ?? [id];
-    foot.append(this.buyButton(id, format(t('atlas.buyIt'), { name })), this.promise());
+    const shortName = name.split(' · ')[0]!;
+    foot.append(this.buyButton(id, format(t('atlas.buyIt'), { name: shortName })), this.promise());
     return foot;
   }
 
@@ -472,7 +473,12 @@ export class AtlasScreen implements Screen {
       return button(t('atlas.inPathGo'), () => void import('./star-path').then(({ showStarPath }) => showStarPath(this.app, 'path')), { variant: 'secondary', className: 'atl-look-btn' });
     }
     if (product.id === 'atlas_content' || product.id === 'supporter' || product.id === 'starter_pack') {
-      return button(t('atlas.inAtlasGo'), () => {
+      const btnLabel = product.id === 'supporter'
+        ? t('atlas.inSupporterGo')
+        : product.id === 'starter_pack'
+          ? (dict().atlas.bundles.starter_pack?.[0] ?? t('atlas.inAtlasGo'))
+          : t('atlas.inAtlasGo');
+      return button(btnLabel, () => {
         this.selectedBundle = product.id as BundleId;
         this.openTab('atlas');
       }, { variant: 'secondary', className: 'atl-look-btn' });
