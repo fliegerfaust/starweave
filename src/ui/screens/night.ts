@@ -268,9 +268,9 @@ export class NightScreen implements Screen {
     const m = modal(
       [
         n ? h('p.pause-where', null, [
-          `${t('night.constellation', { n: this.run.ante })} · ${t(`night.${n.kind}`)} · `,
+          `${t('night.constellation', { n: this.run.ante })}, ${t(`night.${n.kind}`)}   `,
           h('b', null, num(n.score)),
-          ` ${t('over.of', { target: num(n.target) })} · ${t('map.moves')} ${n.movesLeft}`,
+          ` ${t('over.of', { target: num(n.target) })}   ${t('map.moves')} ${n.movesLeft}`,
         ]) : null,
         h('div.pause-acts', null, [
           button(t('pause.resume'), () => m.close()),

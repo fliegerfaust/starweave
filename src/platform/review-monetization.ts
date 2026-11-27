@@ -1,5 +1,5 @@
 import { DEFAULT_AD_CONFIG, type AdConfig } from '@/game/ad-pacing';
-import { getLang } from '@/i18n';
+import { dict, getLang } from '@/i18n';
 import { isPermanent, PRODUCTS } from '@/store/catalog';
 import { h } from '@/ui/dom';
 import type { AdOutcome, Payments, Platform, PurchaseResult } from './types';
@@ -57,8 +57,29 @@ function saveOwned(list: string[]): void {
   }
 }
 
+/** Сбрасывает локальные тестовые покупки ревью-режима (кнопка в Настройках для издателя). */
+export function resetReviewOwned(): void {
+  try {
+    localStorage.removeItem(OWNED_KEY);
+  } catch {
+    /* приватный режим */
+  }
+}
+
 function ru(): boolean {
   return getLang() === 'ru';
+}
+
+function reviewProductTitle(productId: string): string {
+  const d = dict();
+  const fromAtlas = d.atlas.bundles[productId]?.[0] ?? d.atlas.ticketPacks[productId]?.[0] ?? d.atlas.tipNames[productId];
+  if (fromAtlas) return fromAtlas;
+  if (productId.startsWith('back_')) return d.cosmetic.back[productId.slice(5)] ?? productId;
+  if (productId.startsWith('sky_')) return d.cosmetic.sky[productId.slice(4)] ?? productId;
+  if (productId === 'set_aurora') return d.cosmetic.sky.aurora ?? productId;
+  if (productId === 'set_ember') return d.cosmetic.sky.ember ?? productId;
+  if (productId === 'set_eclipse') return d.cosmetic.cross.eclipse ?? productId;
+  return productId;
 }
 
 interface ActiveOverlay {
@@ -102,16 +123,17 @@ class ReviewPayments implements Payments {
         resolve(res);
       };
 
-      const payBtn = h('button.btn.primary', { type: 'button', onclick: () => finish('paid') }, isRu ? `Оплатить · ${price} (тест)` : `Pay · ${price} (test)`);
-      const cancelBtn = h('button.btn.secondary', { type: 'button', onclick: () => finish('cancelled') }, isRu ? 'Отменить' : 'Cancel');
-      const failBtn = h('button.btn.ghost', { type: 'button', onclick: () => finish('failed') }, isRu ? 'Имитировать ошибку' : 'Simulate error');
+      const title = reviewProductTitle(productId);
+      const payBtn = h('button.btn.btn-primary', { type: 'button', onclick: () => finish('paid') }, isRu ? `Оплатить ${price} (тест)` : `Pay ${price} (test)`);
+      const cancelBtn = h('button.btn.btn-secondary', { type: 'button', onclick: () => finish('cancelled') }, isRu ? 'Отменить' : 'Cancel');
+      const failBtn = h('button.btn.btn-ghost', { type: 'button', onclick: () => finish('failed') }, isRu ? 'Имитировать ошибку' : 'Simulate error');
 
       const card = h('div.rv-card', { attrs: { role: 'dialog', 'aria-modal': 'true' } }, [
-        h('div.rv-tag', null, isRu ? 'РЕВЬЮ-РЕЖИМ · ТЕСТОВАЯ ПОКУПКА' : 'REVIEW MODE · TEST PURCHASE'),
-        h('h3.rv-title', null, productId),
+        h('div.rv-tag', null, isRu ? 'ТЕСТОВАЯ ПОКУПКА (РЕВЬЮ)' : 'TEST PURCHASE (REVIEW)'),
+        h('h3.rv-title', null, title),
         h('p.rv-sub', null, isRu
-          ? `Демо-оплата без реального списания (${price}). Выбери исход для проверки сценария:`
-          : `Demo checkout without real billing (${price}). Pick an outcome to test:`),
+          ? `Демо-оплата без реального списания (${price}). Выбери исход для проверки:`
+          : `Demo checkout with no real billing (${price}). Choose an outcome to test:`),
         h('div.rv-acts', null, [payBtn, cancelBtn, failBtn]),
       ]);
       const el = h('div.rv-overlay', null, card);
@@ -146,7 +168,7 @@ function showDemoAd(
     const countdown = h('b.rv-count', null, `${left}s`);
     const barFill = h('i', { style: { width: '0%' } });
     const doneBtn = h(
-      'button.btn.primary',
+      'button.btn.btn-primary',
       {
         type: 'button',
         onclick: () => finish({ result: kind === 'rewarded' ? 'rewarded' : 'shown' }),
@@ -158,16 +180,16 @@ function showDemoAd(
     doneBtn.disabled = true;
 
     const skipBtn = kind === 'rewarded'
-      ? h('button.btn.ghost', { type: 'button', onclick: () => finish({ result: 'closed' }) }, isRu ? 'Закрыть без награды' : 'Close without reward')
+      ? h('button.btn.btn-ghost', { type: 'button', onclick: () => finish({ result: 'closed' }) }, isRu ? 'Закрыть без награды' : 'Close without reward')
       : null;
 
     const card = h('div.rv-card', { attrs: { role: 'dialog', 'aria-modal': 'true' } }, [
       h('div.rv-tag', null, kind === 'rewarded'
-        ? (isRu ? 'РЕВЬЮ-РЕЖИМ · REWARDED-РОЛИК' : 'REVIEW MODE · REWARDED AD')
-        : (isRu ? 'РЕВЬЮ-РЕЖИМ · МЕЖСТРАНИЧНАЯ РЕКЛАМА' : 'REVIEW MODE · INTERSTITIAL AD')),
+        ? (isRu ? 'ДЕМО-РОЛИК ЗА НАГРАДУ' : 'DEMO REWARDED VIDEO')
+        : (isRu ? 'ДЕМО МЕЖСТРАНИЧНОЙ РЕКЛАМЫ' : 'DEMO INTERSTITIAL AD')),
       h('h3.rv-title', null, kind === 'rewarded'
-        ? (isRu ? 'Демо-реклама за награду' : 'Demo Rewarded Video')
-        : (isRu ? 'Демо межстраничной рекламы' : 'Demo Interstitial Ad')),
+        ? (isRu ? 'Ролик за награду' : 'Rewarded Video')
+        : (isRu ? 'Пауза между главами' : 'Interstitial Break')),
       h('p.rv-sub', null, [
         isRu ? 'Звук и игра на паузе. Осталось: ' : 'Audio and game paused. Remaining: ',
         countdown,

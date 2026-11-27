@@ -276,7 +276,7 @@ export class Hud {
 
   private renderHead(ante: number, kind: NightKind, bossId: string | null): void {
     // Глава — отдельным кусочком: в тесном заголовке (ландшафт) остаётся только ночь
-    this.title.replaceChildren(h('span.hud-chapter', null, `${t('night.constellation', { n: ante })} · `), t(`night.${kind}`));
+    this.title.replaceChildren(h('span.hud-chapter', null, `${t('night.constellation', { n: ante })}, `), t(`night.${kind}`));
     clear(this.bossBadge);
     this.title.parentElement?.classList.toggle('boss', !!bossId);
     // Затмение: рама в жемчужной короне, правило — одной строкой с сигилом под табличкой
@@ -321,14 +321,14 @@ export class Hud {
     this.setBurnLabel(burns);
   }
 
-  /** «Сжечь · 2» — сколько сжиганий осталось видно прямо на кнопке. */
+  /** «Сжечь 2» — сколько сжиганий осталось видно прямо на кнопке. */
   private setBurnLabel(burns: number): void {
-    this.burnBtn.querySelector('.btn-label')!.textContent = `${t('night.burn')} · ${burns}`;
+    this.burnBtn.querySelector('.btn-label')!.textContent = `${t('night.burn')} ${burns}`;
   }
 
   /** Число карт в колоде и, при «Ясном небе», её верхние карты: ближайшая — справа, крупнее. */
   setDeck(night: NightState): void {
-    this.deckBtn.querySelector('.btn-label')!.textContent = `${t('night.deck')} · ${night.drawPile.length}`;
+    this.deckBtn.querySelector('.btn-label')!.textContent = `${t('night.deck')} ${night.drawPile.length}`;
     // Без «Ясного неба» карт не видно: slice(-0) отдал бы всю колоду
     const peek = night.rules.peek ?? 0;
     const top = peek > 0 ? night.drawPile.slice(-peek).reverse() : [];
@@ -541,8 +541,8 @@ export class Hud {
     // Небесное тело объясняется так же, как глиф (KW.3, отзыв Андрея 28.10). Глиф на теле не
     // действует (traitOf: тело важнее), поэтому и не показывается
     const rule = card.body ? [t(`body.${card.body}`), dict().bodyShort[card.body]] : card.glyph ? [t(`glyph.${card.glyph}`), dict().glyphDesc[card.glyph]] : null;
-    const name = `${hideRank ? '?' : card.rank} · ${t(`suitPl.${card.suit}`)}`;
-    this.cardInfo.append(h('span.ci-card', null, [h('b', null, name), rule ? ' · ' : '']));
+    const name = `${hideRank ? '?' : card.rank} ${t(`suitPl.${card.suit}`)}`;
+    this.cardInfo.append(h('span.ci-card', null, [h('b', null, name), rule ? ': ' : '']));
     if (rule) this.cardInfo.append(h('span', null, `${rule[0]}: `), rich(rule[1]!));
     if (this.cardInfoFocus) this.cardInfo.append(h('span.more', null, ' ⓘ'));
     this.cardInfo.classList.toggle('clickable', !!this.cardInfoFocus);
@@ -588,7 +588,7 @@ export class Hud {
       this.burnBtn.disabled = false;
       lbl.replaceChildren(h('span.rw-inline', null, [icon(tickets > 0 ? 'ticket' : 'video'), t('atlas.rwExtraBurn')]));
     } else {
-      lbl.textContent = `${t('night.burn')} · ${this.burns.textContent ?? '0'}`;
+      lbl.textContent = `${t('night.burn')} ${this.burns.textContent ?? '0'}`;
     }
   }
 

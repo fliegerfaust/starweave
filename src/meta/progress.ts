@@ -58,7 +58,8 @@ function syncRunRays(p: Profile, run: RunState, won: boolean, owned?: ReadonlySe
 
 /**
  * Единственная точка записи прогресса в профиль. Учебный забег прогресса не даёт — только
- * встречи (Знамения и Затмения в Кодексе) и разовый подарок +50 Лучей за завершение обучения.
+ * встречи (Знамения и Затмения в Кодексе) и разовый подарок +100 Лучей за завершение обучения
+ * (сразу открывает 1-й уровень Звёздного пути).
  */
 export function recordEvent(p: Profile, run: RunState, ev: ProgressEvent, opts: { owned?: ReadonlySet<string>; date?: string } = {}): ProgressResult {
   const date = opts.date ?? todayKey();
@@ -137,6 +138,13 @@ export function recordEvent(p: Profile, run: RunState, ev: ProgressEvent, opts: 
       if (wonNight && canQuest) streakTouched = recordStreakActivity(p, date) || streakTouched;
       if (questsDone.length) streakTouched = recordStreakActivity(p, date) || streakTouched;
       const rays = wonNight ? syncRunRays(p, run, false, opts.owned) : { raysAdded: 0 };
+      // Если игрок пропустил обучение, первый приветственный бонус +100 Лучей выдаётся за первую победу в ночи
+      if (wonNight && canQuest && !p.tutorialRaysClaimed) {
+        p.tutorialRaysClaimed = true;
+        const welcome = addStarPathRays(p, TUTORIAL_COMPLETE_RAYS, hasStarPass(p, opts.owned));
+        rays.raysAdded += welcome.added;
+        if (welcome.newLevel > welcome.prevLevel) rays.levelUp = Math.max(rays.levelUp ?? 0, welcome.newLevel);
+      }
 
       const any = found.combos.length > 0 || found.cross || found.myths.length > 0;
       return {

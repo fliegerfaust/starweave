@@ -2766,6 +2766,17 @@ body.scoring :is(.coach, .coach-ring, .coach-thread) { opacity: 0; pointer-event
   align-items: center;
   padding: 8px 2px;
 }
+@media (max-width: 759px) {
+  .atl-part-v2 {
+    grid-template-columns: 38px minmax(0, 1fr);
+    gap: 10px;
+    padding: 5px 2px;
+  }
+  .atl-part-art {
+    width: 38px;
+    height: 38px;
+  }
+}
 .atl-part-v2 + .atl-part-v2 { box-shadow: inset 0 1px 0 var(--hair); }
 .atl-part-art {
   width: 44px;
@@ -2822,6 +2833,8 @@ body.scoring :is(.coach, .coach-ring, .coach-thread) { opacity: 0; pointer-event
   gap: 8px;
 }
 .atl-trophy {
+  position: relative;
+  overflow: hidden;
   display: grid;
   justify-items: center;
   align-content: start;
@@ -2830,8 +2843,19 @@ body.scoring :is(.coach, .coach-ring, .coach-thread) { opacity: 0; pointer-event
   padding: 8px 4px;
   border-radius: 12px;
   background: rgb(14 12 38 / 0.72);
-  box-shadow: inset 0 0 0 1px rgb(var(--gold-rgb) / 0.2);
+  box-shadow: inset 0 0 0 1px rgb(var(--gold-rgb) / 0.24);
 }
+.atl-trophy::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(112deg, transparent 36%, rgb(255 240 194 / 0.14) 50%, transparent 64%) 100% 0 / 260% 100% no-repeat;
+  animation: bp-sheen 5.2s ease-in-out infinite;
+}
+.atl-trophy:nth-child(2)::after { animation-delay: 0.45s; }
+.atl-trophy:nth-child(3)::after { animation-delay: 0.9s; }
+.atl-trophy:nth-child(4)::after { animation-delay: 1.35s; }
 .atl-trophy canvas.sky-swatch,
 .atl-trophy canvas.cross-mini { width: 40px !important; height: 50px !important; border-radius: 6px; display: block; }
 .atl-trophy canvas.trophy-card { width: 40px !important; height: 50px !important; object-fit: contain; display: block; }
@@ -3645,7 +3669,7 @@ body.landscape .modal-panel.sheet {
 body.landscape .modal-panel.sheet .modal-head { border-radius: 0 22px 0 0; }
 @keyframes sheet-side-in { from { transform: translateX(-40px); opacity: 0; } to { transform: none; opacity: 1; } }
 .modal-head.bare { position: relative; top: 0; padding: 0; margin: 0; height: 0; background: none; }
-.modal-head.bare .modal-close { top: -18px; right: -16px; }
+.modal-head.bare .modal-close { top: -8px; right: -8px; }
 /* Окно без заголовка: первый блок не залезает под крестик */
 .modal-head.bare + * { padding-right: 30px; }
 .modal-close {
@@ -3762,9 +3786,9 @@ html.large-text .stat-label, html.large-text .calc-label { font-size: 13px; }
   background: linear-gradient(180deg, rgb(25 22 65 / 0.97), rgb(12 11 34 / 0.98));
   box-shadow: inset 0 0 0 1px rgb(var(--gold-rgb) / 0.3), 0 30px 60px -20px rgb(0 0 0 / 0.8);
 }
-.modal-panel:is(.confirm, .challenge, .home-hint, .sky-win, .legal-win) .modal-head { margin: -18px -20px 10px; padding: 18px 56px 14px; background: #19163f; border-radius: 24px 24px 0 0; }
+.modal-panel:is(.confirm, .challenge, .home-hint, .sky-win, .legal-win) .modal-head:not(.bare) { margin: -18px -20px 10px; padding: 18px 56px 14px; background: #19163f; border-radius: 24px 24px 0 0; }
 .modal-panel:is(.confirm, .challenge, .home-hint, .sky-win, .legal-win) .modal-head:not(.bare)::after { display: none; }
-.modal-panel:is(.confirm, .challenge, .home-hint, .sky-win, .legal-win) .modal-head::before { content: ''; position: absolute; left: 10%; right: 10%; bottom: 0; height: 1.5px; background: radial-gradient(closest-side, rgb(255 230 168 / 0.85), transparent); }
+.modal-panel:is(.confirm, .challenge, .home-hint, .sky-win, .legal-win) .modal-head:not(.bare)::before { content: ''; position: absolute; left: 10%; right: 10%; bottom: 0; height: 1.5px; background: radial-gradient(closest-side, rgb(255 230 168 / 0.85), transparent); }
 .modal-panel:is(.confirm, .challenge, .home-hint, .sky-win, .legal-win) .modal-title { font: 400 22px/1.15 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; color: #ffe6a8; text-shadow: none; text-wrap: balance; }
 .modal-panel.confirm .confirm-text { text-align: center; margin: 4px 0 0; }
 .modal-text.dim { color: var(--ink-dim); font-size: 13.5px; }
@@ -4861,9 +4885,9 @@ html.calm .over-sp-bar i { transition: none; }
   display: grid;
   gap: 14px;
   padding: 22px 20px;
-  border-radius: 20px;
-  background: #141234;
-  border: 1px solid rgb(var(--gold-rgb) / 0.36);
+  border-radius: 22px;
+  background: linear-gradient(180deg, #1b174a, #100e32);
+  box-shadow: inset 0 0 0 1px rgb(var(--gold-rgb) / 0.38), 0 28px 64px -16px rgb(0 0 0 / 0.82);
   text-align: center;
 }
 .rv-tag {
@@ -4989,7 +5013,12 @@ html.calm .over-sp-bar i { transition: none; }
   to { transform: translate(-50%, -50%) scale(1.45); opacity: 0; }
 }
 
-/* Живые тактильные отклики на новых экранах 0.7.24 */
+/* Живые тактильные отклики по всему интерфейсу (FX.6 + FX.7) */
+.btn,
+.lib-row,
+.st-link,
+.seg,
+.icon-btn,
 .atl-pick,
 .atl-cat,
 .atl-item,
@@ -5005,6 +5034,11 @@ html.calm .over-sp-bar i { transition: none; }
 .stage-replay {
   transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, background-color 0.18s ease, color 0.18s ease;
 }
+.btn:active:not(:disabled),
+.lib-row:active,
+.st-link:active,
+.seg:active,
+.icon-btn:active,
 .atl-pick:active,
 .atl-cat:active,
 .atl-item:active,
@@ -5074,7 +5108,8 @@ html.calm .fx-ui-ring,
 html.calm .atl-right.fx-swap,
 html.calm .sp-bar.fx-bar-hit::after,
 html.calm .sp-cell.is-ready::after,
-html.calm .menu-bp-row.is-new::after { animation: none !important; transition: none !important; }
+html.calm .menu-bp-row.is-new::after,
+html.calm .atl-trophy::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .claim-halo,
   .claim-items > .sp-thumb,
@@ -5082,5 +5117,6 @@ html.calm .menu-bp-row.is-new::after { animation: none !important; transition: n
   .atl-right.fx-swap,
   .sp-bar.fx-bar-hit::after,
   .sp-cell.is-ready::after,
-  .menu-bp-row.is-new::after { animation: none !important; transition: none !important; }
+  .menu-bp-row.is-new::after,
+  .atl-trophy::after { animation: none !important; transition: none !important; }
 }
