@@ -4542,8 +4542,10 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
 .sp-ray-src b { color: var(--gold-hi); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .sp-body { flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 10px; }
-.sp-bp-stage { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.sp-body:has(.sp-bp-stage) { overflow: hidden; }
+.sp-bp-stage { flex: 1 1 auto; height: 100%; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
 .sp-lane-labels {
+  flex: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr);
   gap: 6px;
@@ -4555,7 +4557,7 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
 .sp-lane-lbl small { font-size: 10.5px; font-weight: 600; color: var(--ink-faint); }
 .sp-lane-lbl.mid { color: var(--ink-faint); align-self: center; }
 
-.sp-rail-wrap { flex: 1 1 auto; min-height: 0; position: relative; }
+.sp-rail-wrap { flex: 1 1 auto; min-height: 0; position: relative; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
 .sp-arrow { display: none; }
 .sp-track-list { display: grid; gap: 8px; }
 .sp-tier { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); gap: 6px; align-items: stretch; }
@@ -4586,7 +4588,9 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
   align-items: center;
   gap: 8px;
   text-align: left;
+  min-width: 0;
   min-height: 58px;
+  overflow: hidden;
   color: var(--ink);
 }
 .sp-cell.premium { background: linear-gradient(180deg, rgb(28 22 64 / 0.88), rgb(16 13 42 / 0.9)); box-shadow: inset 0 0 0 1px rgb(var(--gold-rgb) / 0.24); }
@@ -4607,7 +4611,7 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
   border: 0;
   border-radius: 14px;
   padding: 8px 12px;
-  background: linear-gradient(180deg, rgb(32 24 72 / 0.92), rgb(14 12 38 / 0.95));
+  background: linear-gradient(180deg, #21194a, #110f30);
   box-shadow: inset 0 0 0 1px rgb(var(--gold-rgb) / 0.42);
   color: var(--ink);
   display: flex;
@@ -4638,7 +4642,7 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
     padding: 4px 0;
   }
   .sp-lane-lbl.mid { text-align: left; }
-  .sp-rail-wrap { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; gap: 4px; align-items: center; min-height: 0; }
+  .sp-rail-wrap { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; gap: 4px; align-items: center; min-height: 0; overflow: visible; padding-bottom: 0; }
   .sp-arrow {
     display: grid;
     place-items: center;
@@ -4688,6 +4692,9 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
 @media (min-width: 920px) {
   .sp-tier { flex-basis: 124px; }
 }
+.sp-foot { flex: none; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; padding-top: 6px; border-top: 1px solid var(--hair); }
+.sp-foot:empty { display: none; }
+.sp-foot .btn { min-width: 190px; min-height: 46px; }
 @media (min-width: 720px) and (max-height: 620px) {
   .modal-panel.sp-modal { height: calc(100vh - 20px); max-height: calc(100vh - 20px); padding-top: 14px; padding-bottom: 12px; }
   .sp-head { gap: 6px; }
@@ -4700,10 +4707,36 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
   .sp-foot { padding-top: 4px; }
   .sp-foot .btn { min-height: 40px; }
 }
-
-.sp-foot { flex: none; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; padding-top: 6px; border-top: 1px solid var(--hair); }
-.sp-foot:empty { display: none; }
-.sp-foot .btn { min-width: 190px; min-height: 46px; }
+@media (max-width: 719px) and (max-height: 700px) {
+  .modal-panel.sp-modal { height: min(94vh, 670px); max-height: min(94vh, 670px); padding: 12px 12px 10px; }
+  .modal-panel.sp-modal .modal-head { margin: -12px -12px 2px; padding: 11px 48px 11px; }
+  .modal-panel.sp-modal .modal-close { right: 6px; top: 0; }
+  .modal-panel.sp-modal .modal-title { font-size: 20px; }
+  .sp-root { gap: 6px; }
+  .sp-head { gap: 4px; }
+  .sp-season { padding: 2px 0; font-size: 10.5px; }
+  .sp-tab { min-height: 36px; }
+  .sp-meter { padding: 6px 10px; gap: 4px; }
+  .sp-meter-sub { display: none; }
+  .sp-rays-help-btn { min-height: 30px; padding: 0 9px; font-size: 11.5px; }
+  .sp-bp-stage { gap: 6px; }
+  .sp-milestone { padding: 6px 10px; gap: 8px; }
+  .sp-milestone .sp-thumb { --sz: 34px; }
+  .sp-foot { gap: 5px; padding-top: 4px; }
+  .sp-foot .btn { min-width: 0; width: 100%; min-height: 38px; padding: 6px 12px; font-size: 12.5px; }
+}
+@media (max-width: 360px) {
+  .sp-tab { padding: 0 7px; font-size: 12px; }
+  .sp-lvl { font-size: 13.5px; }
+  .sp-rays { font-size: 11.5px; }
+  .sp-lane-labels,
+  .sp-tier { grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); gap: 4px; }
+  .sp-node b { width: 24px; height: 24px; font-size: 11px; }
+  .sp-cell { padding: 5px; gap: 5px; min-height: 52px; }
+  .sp-cell .sp-thumb { --sz: 28px; }
+  .sp-cell-lbl { font-size: 10.5px; overflow-wrap: anywhere; }
+  .sp-cell-st { font-size: 10px; }
+}
 
 /* Вкладка Задания и Серия 7 дней */
 .sp-sec { display: grid; gap: 8px; }

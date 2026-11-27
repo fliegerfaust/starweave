@@ -50,6 +50,27 @@ test('Звёздный путь и Задания: 2 вкладки, восст�
   // Проверяем наличие рисованных миниатюр, шпаргалки «Откуда Лучи?» и отсутствие средних точек ·
   await expect(page.locator('.sp-cell .sp-thumb').first()).toBeVisible();
   await expect(page.locator('.sp-milestone')).toBeVisible();
+  // На мобилке «Крупная цель» не должна наезжать на список наград, а подписи дорожек не обрезаются сверху (SP.8)
+  const overlapCheck = await page.evaluate(() => {
+    const body = document.querySelector<HTMLElement>('.sp-body')!.getBoundingClientRect();
+    const labels = document.querySelector<HTMLElement>('.sp-lane-labels')!.getBoundingClientRect();
+    const rail = document.querySelector<HTMLElement>('.sp-rail-wrap')!.getBoundingClientRect();
+    const ms = document.querySelector<HTMLElement>('.sp-milestone')!.getBoundingClientRect();
+    const mobile = window.innerWidth < 720;
+    return {
+      mobile,
+      labelsClippedTop: labels.top < body.top - 1,
+      milestoneOverlapsRail: mobile && ms.top < rail.bottom - 1,
+      milestoneClippedBottom: mobile && ms.bottom > body.bottom + 2,
+      railHeight: Math.round(rail.height),
+      railScrollable: mobile ? getComputedStyle(document.querySelector('.sp-rail-wrap')!).overflowY : 'desktop',
+    };
+  });
+  expect(overlapCheck.labelsClippedTop, 'подписи дорожек не должны обрезаться сверху').toBe(false);
+  expect(overlapCheck.milestoneOverlapsRail, '«Крупная цель» не должна наезжать на список уровней').toBe(false);
+  expect(overlapCheck.milestoneClippedBottom, '«Крупная цель» не должна обрезаться снизу').toBe(false);
+  expect(overlapCheck.railHeight, 'лента наград должна иметь видимую высоту').toBeGreaterThanOrEqual(110);
+  if (overlapCheck.mobile) expect(overlapCheck.railScrollable).toBe('auto');
   await page.screenshot({ path: `e2e-results/${test.info().project.name}/31-star-path-aaa.png` });
   await page.click('.sp-rays-help-btn');
   await expect(page.locator('.sp-rays-card')).toBeVisible();
