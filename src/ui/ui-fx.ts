@@ -51,6 +51,25 @@ function fallbackPulse(pt: UiPoint, color = '#f6c25b', size = 64): void {
   window.setTimeout(() => ring.remove(), 480);
 }
 
+const OWN_FX_SELECTOR = '.atl-pick, .atl-cat, .atl-item, .sp-tab, .sp-cell, .sp-milestone, .sp-rays-help-btn, .sp-qbtn, .sp-qswap, .sp-arrow, .menu-path, .shop-rw-reroll, .gift-reroll, .stage-replay, .claim-ok';
+const GLOBAL_FX_SELECTOR = '.btn, .menu-link, .lib-row, .seg, .icon-btn, .st-link, .st-tg, .st-seg button';
+
+/**
+ * Глобальный тактильный отклик интерфейса (FX.7):
+ * Мягкая звёздная WebGL2-искра на нажатиях базовых кнопок и ссылок по всей игре
+ * без двойного срабатывания на элементах со своим эффектом.
+ */
+export function installGlobalUiFx(app: App, root: HTMLElement): void {
+  root.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    if (target.closest(OWN_FX_SELECTOR)) return;
+    const btn = target.closest<HTMLElement>(GLOBAL_FX_SELECTOR);
+    if (!btn || (btn as HTMLButtonElement).disabled) return;
+    uiTapBurst(app, btn, { radius: 34, sparks: 10, haptic: 'tap' });
+  }, { capture: true, passive: true });
+}
+
 /**
  * Тактильная звёздная искра на значимом клике (вкладка, выбор набора, примерка, кнопка действия).
  */

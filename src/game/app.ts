@@ -15,6 +15,7 @@ import { restoreFromCloud } from '@/meta/cloud-restore';
 import { KEYS, storage } from '@/meta/storage';
 import { h } from '@/ui/dom';
 import { hasOpenWindow, setUiSound } from '@/ui/widgets';
+import { installGlobalUiFx } from '@/ui/ui-fx';
 import { Drawable, Layer, Lifetime, Particle, Transform, transform } from './components';
 import type { ImpactKind, Resources, Services } from './context';
 import type { FxLevel } from './night/fx-guard';
@@ -143,7 +144,9 @@ export class App {
     window.addEventListener('pointerdown', unlockAudio, { once: false, passive: true });
 
     const root = h('div.screen-root');
-    document.getElementById('ui')!.append(root);
+    const uiRoot = document.getElementById('ui')!;
+    uiRoot.append(root);
+    installGlobalUiFx(this, uiRoot);
     this.router = new Router(this, root);
     this.runs = new RunController(this);
   }
