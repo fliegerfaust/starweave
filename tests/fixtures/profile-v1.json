@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "runs": 7,
+  "wins": 1,
+  "bestAnte": 8,
+  "bestPlacement": 4120,
+  "totalLines": 312,
+  "seenOmens": ["stardust", "crossroads", "monochrome"],
+  "seenBosses": ["void", "gravity"],
+  "unlockedSkies": ["classic", "wanderer"],
+  "tutorial": ["map", "shop"],
+  "daily": { "date": "2026-10-20", "ante": 4, "best": 980, "finished": true },
+  "archive": { "2026-10-19": { "ante": 8, "best": 2100, "won": true } },
+  "maxStake": 1,
+  "tutorialDone": true,
+  "tutorialFinished": true,
+  "combosFound": ["pair", "flush", "cascade"],
+  "crossFound": true,
+  "eclipses": 4,
+  "firstSeen": 1760000000000
+}

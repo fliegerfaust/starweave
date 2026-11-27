@@ -21,8 +21,8 @@ export interface TrophyDef extends EffectHooks {
 /** Сколько трофеев держит забег; новый заменяет старый. */
 export const TROPHY_SLOTS = 1;
 
-/** Ступень «Трофеи»: победить 6 Затмений. */
-export const TROPHY_UNLOCK: Unlock = { kind: 'eclipses', count: 6 };
+/** Ступень «Трофеи»: победить 1 Затмение (HK.1: хук виден сразу после 1-й главы). */
+export const TROPHY_UNLOCK: Unlock = { kind: 'eclipses', count: 1 };
 
 /** Изобилие: после 5-го хода рука снова обычная — лишняя карта уходит в игру, новая не приходит. */
 const DROUGHT_MOVES = 5;

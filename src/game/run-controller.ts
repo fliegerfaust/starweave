@@ -1,8 +1,10 @@
 import { forgetClientId, track } from '@/analytics';
-import { currentChoice } from '@/core/choices';
+import { canRerollGift, currentChoice } from '@/core/choices';
 import { RuleError } from '@/core/errors';
 import { apply, newLoggedRun, type Command } from '@/core/commands';
+import { canExtraBurn } from '@/core/night';
 import { GIFT_GOLD_CAP, canDoubleReward, canRevive } from '@/core/run';
+import { canFreeReroll } from '@/core/shop';
 import { deserializeRun, serializeRun } from '@/core/save';
 import { applyTutorialNight, newTutorialRun, tutorialShop } from '@/core/tutorial';
 import type { GameEvent, RunState } from '@/core/types';
@@ -56,6 +58,11 @@ export class RunController {
     if (this.hasSave && this.run) this.progress({ e: 'runEnd', won: false }, this.run, false);
   }
 
+  /** Лучи, начисленные за текущий забег (для полосы прогресса в итогах SP.4). */
+  runRaysEarned = this.run?.recordedRays ?? 0;
+  /** Отметка старта текущей ночи для активного времени ночи (RV.2). */
+  private nightStartedAt = 0;
+
   /**
    * Событие прогресса — в профиль через `meta/progress.ts`, профиль — на устройство и в
    * облако, открытые небеса — тостом (`announce: false` — молча, как у сданного забега).
@@ -67,7 +74,19 @@ export class RunController {
       this.featsProfile = this.app.profile;
       this.featsDone = this.doneFeats();
     }
-    const result = recordEvent(this.app.profile, run, ev);
+    if (ev.e === 'runStart') this.runRaysEarned = 0;
+    const result = recordEvent(this.app.profile, run, ev, { owned: this.app.money.purchases.owned });
+    if (result.raysAdded) this.runRaysEarned += result.raysAdded;
+    if (result.levelUp) {
+      track('pass_level_up', { level: result.levelUp, xp: this.app.profile.starPath?.xp ?? 0 });
+    }
+    if (result.questsDone?.length) {
+      const quests = this.app.profile.quests?.quests ?? [];
+      for (const qid of result.questsDone) {
+        const slot = quests.findIndex((q) => q.id === qid);
+        track('quest_complete', { id: qid, slot: slot >= 0 ? slot : 0 });
+      }
+    }
     if (result.changed) {
       this.persistProfile();
       this.checkFeats(announce && !run.tutorial);
@@ -163,9 +182,14 @@ export class RunController {
    */
   startChallenge(c: Challenge): void {
     this.closeCurrent();
-    this.run = newLoggedRun({ seed: c.seed, skyId: c.skyId, stake: c.stake, unlocks: unlocksFor(this.app.profile, true) });
+    this.run = newLoggedRun({
+      seed: c.seed,
+      skyId: c.skyId,
+      stake: c.stake,
+      unlocks: unlocksFor(this.app.profile, true),
+      challenge: { ante: c.ante, best: c.best },
+    });
     this.progress({ e: 'runStart' });
-    this.run.challenge = { ante: c.ante, best: c.best };
     track('challenge_accept', { ante: c.ante, best: c.best });
     track('run_start', { runs: this.app.profile.runs, sky: c.skyId, stake: c.stake, daily: false, challenge: true });
     this.save();
@@ -226,6 +250,7 @@ export class RunController {
   private doBeginNight(): void {
     const run = this.run!;
     apply(run, { c: 'startNight' });
+    this.nightStartedAt = Date.now();
     if (run.tutorial) applyTutorialNight(run, run.chapter.path.length);
     else track('night_start', { ante: run.ante, night: run.night!.kind, boss: run.night!.bossId ?? '', gentle: !!run.night!.gentle });
     this.progress({ e: 'nightStart' });
@@ -240,6 +265,7 @@ export class RunController {
     if (!run) return null;
     try {
       const events = apply(run, action.kind === 'place' ? { c: 'place', hand: action.handIndex, cell: action.cell } : { c: 'burn', hand: action.handIndex });
+      if (action.kind === 'burn') this.progress({ e: 'burn' });
       this.afterAction(events);
       return events;
     } catch (e) {
@@ -274,6 +300,7 @@ export class RunController {
   private trackNightEnd(won: boolean): void {
     const run = this.run!;
     const n = run.night!;
+    const sec = this.nightStartedAt > 0 ? Math.min(3600, Math.max(1, Math.round((Date.now() - this.nightStartedAt) / 1000))) : undefined;
     track('night_end', {
       ante: run.ante,
       night: n.kind,
@@ -287,6 +314,7 @@ export class RunController {
       burns_left: n.burnsLeft,
       lines: n.linesIgnited,
       runs: this.app.profile.runs,
+      ...(sec !== undefined ? { active_sec: sec } : {}),
     });
   }
 
@@ -351,8 +379,16 @@ export class RunController {
       this.progress({ e: 'progress' });
     }
     this.save();
-    // Межстраничная реклама — только в паузе между созвездиями
-    const ad = run.phase === 'map' && run.chapter.path.length === 0 ? this.app.money.interstitialBetweenAntes(run.ante) : null;
+    // Межстраничная реклама на выходе из Обсерватории (MN.3: between_antes или between_nights по AdConfig)
+    const ad = run.phase === 'map'
+      ? this.app.money.maybeInterstitial({
+          placement: run.chapter.path.length === 0 ? 'between_antes' : 'between_nights',
+          ante: run.ante,
+          nightsWon: run.stats.nightsWon,
+          isNewcomer: this.app.profile.runs === 0,
+          tutorial: run.tutorial,
+        })
+      : null;
     if (ad) {
       void ad.then(() => this.route());
       return;
@@ -370,6 +406,7 @@ export class RunController {
     try {
       apply(run, cmd);
       if (offer?.k === 'trophy') this.progress({ e: 'tamed', bossId: offer.id });
+      if (cmd.c === 'buyOmen' || cmd.c === 'buyItem' || cmd.c === 'buyPack') this.progress({ e: 'shopBuy' });
       this.save();
       return true;
     } catch (e) {
@@ -398,12 +435,35 @@ export class RunController {
     void this.app.router.goMenu();
   }
 
-  /** Второй шанс после поражения — за просмотр рекламы. */
+  /** Рестарт забега с экрана поражения с проверкой interstitial `game_over` (MN.3). */
+  restartAfterLoss(skyId: string, stake = 0, seed?: number): void {
+    const prev = this.run;
+    const ad = prev && prev.phase === 'gameOver'
+      ? this.app.money.maybeInterstitial({
+          placement: 'game_over',
+          ante: prev.ante,
+          nightsWon: prev.stats.nightsWon,
+          isNewcomer: this.app.profile.runs <= 1,
+          tutorial: prev.tutorial,
+        })
+      : null;
+    if (ad) {
+      void ad.then(() => this.startRun(skyId, false, stake, seed));
+      return;
+    }
+    this.startRun(skyId, false, stake, seed);
+  }
+
+  /** Второй шанс после поражения — за билет, ролик или legacy-атлас. */
   async revive(): Promise<boolean> {
     const run = this.run;
     if (!run || !canRevive(run)) return false;
-    const ok = this.app.money.adFree || (await this.app.money.rewarded('revive'));
-    if (!ok || !canRevive(run)) return false;
+    const claim = await this.app.money.claimRewardedOrTicket('revive', { freeWithLegacy: true });
+    if (!claim.ok) return false;
+    if (!canRevive(run)) {
+      if (claim.via === 'ticket') this.app.money.refundTicket();
+      return false;
+    }
     apply(run, { c: 'revive' });
     // Поражение уже записали в профиль — забег продолжается, запись отменяем
     this.progress({ e: 'revived' });
@@ -412,15 +472,64 @@ export class RunController {
     return true;
   }
 
-  /** Удвоить награду ночи — за просмотр рекламы. */
+  /** Удвоить награду ночи — за билет или ролик. */
   async doubleReward(): Promise<boolean> {
     const run = this.run;
     if (!run || !canDoubleReward(run)) return false;
-    const ok = await this.app.money.rewarded('double_reward');
-    if (!ok || !canDoubleReward(run)) return false;
+    const claim = await this.app.money.claimRewardedOrTicket('double_reward');
+    if (!claim.ok) return false;
+    if (!canDoubleReward(run)) {
+      if (claim.via === 'ticket') this.app.money.refundTicket();
+      return false;
+    }
     apply(run, { c: 'doubleReward' });
     this.save();
     return true;
+  }
+
+  /** Бесплатный переброс Обсерватории за билет или ролик (MN.2, 1/главу). */
+  async freeReroll(): Promise<boolean> {
+    const run = this.run;
+    if (!run || !canFreeReroll(run)) return false;
+    const claim = await this.app.money.claimRewardedOrTicket('shop_reroll');
+    if (!claim.ok) return false;
+    if (!canFreeReroll(run)) {
+      if (claim.via === 'ticket') this.app.money.refundTicket();
+      return false;
+    }
+    apply(run, { c: 'freeReroll' });
+    this.save();
+    return true;
+  }
+
+  /** Переброс Дара ночи за билет или ролик (MN.2, 1/главу). */
+  async rerollGift(): Promise<boolean> {
+    const run = this.run;
+    if (!run || !canRerollGift(run)) return false;
+    const claim = await this.app.money.claimRewardedOrTicket('gift_reroll');
+    if (!claim.ok) return false;
+    if (!canRerollGift(run)) {
+      if (claim.via === 'ticket') this.app.money.refundTicket();
+      return false;
+    }
+    apply(run, { c: 'rerollGift' });
+    this.save();
+    return true;
+  }
+
+  /** +1 сжигание в ночи при 0 сжиганий за билет или ролик (MN.2, 1/главу). */
+  async extraBurn(): Promise<GameEvent[] | null> {
+    const run = this.run;
+    if (!run || !canExtraBurn(run)) return null;
+    const claim = await this.app.money.claimRewardedOrTicket('bonus_burn');
+    if (!claim.ok) return null;
+    if (!canExtraBurn(run)) {
+      if (claim.via === 'ticket') this.app.money.refundTicket();
+      return null;
+    }
+    const events = apply(run, { c: 'extraBurn' });
+    this.save();
+    return events;
   }
 
   private announceUnlocks(ids: string[]): void {
@@ -438,10 +547,11 @@ export class RunController {
     this.scheduleCloudSave();
   }
 
-  /** Профиль на устройство и (с задержкой) в облако площадки. */
-  persistProfile(): void {
+  /** Профиль на устройство и в облако площадки (`immediate` — без дебаунса для Билетов, SP.3). */
+  persistProfile(immediate = false): void {
     saveProfile(this.app.profile);
-    this.scheduleCloudSave();
+    if (immediate) this.flushCloudSave();
+    else this.scheduleCloudSave();
   }
 
   /** Облачное сохранение площадки — не чаще раза в пару секунд. */
@@ -538,6 +648,7 @@ export class RunController {
     if (this.shortTutorial) this.rememberTaught();
     else this.app.profile.tutorialFinished = true;
     this.keepTutorialGold();
+    if (this.run) this.progress({ e: 'tutorialComplete' }, this.run, false);
     this.endTutorial();
     // Окно награды учебной ночи ещё открыто: под «Обучение пройдено» его кнопка «Забрать»
     // оставалась нажимаемой и вела в уже несуществующий забег (js_error 14.10.2026)

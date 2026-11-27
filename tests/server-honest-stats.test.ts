@@ -196,3 +196,37 @@ describe('реклама и коллекция без странных проц�
     expect(html).toMatch(/Коллекция<\/b>[^]*?<b>1<\/b> <span class="faint">100%<\/span>/);
   });
 });
+
+describe('метрики 0.7.24: длительность ночи, offer_show, сессии/DAU и stickiness (RV.2)', () => {
+  it('offer_show считается пассивным; nightMedianSec, sessionsPerDau и stickiness считаются потоком', () => {
+    const db = openDb(':memory:');
+    // Сессия только с app_open + offer_show — пассивная (bounce)
+    put(db, 'client-offer', 's-offer', '0.7.24', NOW - DAY, [
+      ['app_open', {}],
+      ['offer_show', { offer: 'starter_pack', from: 'menu' }],
+      ['app_hide', { ms: 5000 }],
+    ]);
+    // Игрок сыграл 2 сессии в 2 разных дня с активной длительностью ночей
+    put(db, 'client-act', 's-a1', '0.7.24', NOW - 2 * DAY, [
+      ['app_open', {}],
+      ['night_start', { ante: 1, night: 'dusk' }],
+      ['night_end', { ante: 1, night: 'dusk', won: true, active_sec: 90 }],
+      ['pass_level_up', { level: 1, xp: 100 }],
+      ['pass_claim', { level: 1, track: 'free', reward: 'tickets' }],
+      ['ticket_earn', { source: 'path:1:free', count: 1, balance: 1 }],
+      ['ticket_spend', { placement: 'shop_reroll', balance: 0 }],
+    ]);
+    put(db, 'client-act', 's-a2', '0.7.24', NOW - DAY, [
+      ['app_open', {}],
+      ['night_start', { ante: 1, night: 'midnight' }],
+      ['night_end', { ante: 1, night: 'midnight', won: true, active_sec: 150 }],
+    ]);
+    const s = computeStats(db, NOW, 7);
+    expect(s.play.sessions).toMatchObject({ all: 3, bounce: 1, played: 2 });
+    expect(s.play.nightMedianSec).toBe(120);
+    expect(s.play.sessionsPerDau).toBeGreaterThan(0);
+    expect(s.play.stickiness).toBeGreaterThan(0);
+    expect(s.play.features.find((f) => f.name === 'Звёздный путь и задания')).toMatchObject({ met: 1, used: 1 });
+    expect(s.play.features.find((f) => f.name === 'Билеты без рекламы')).toMatchObject({ met: 1, used: 1 });
+  });
+});

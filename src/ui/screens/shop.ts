@@ -6,7 +6,8 @@ import { ritualDef } from '@/core/content/rituals';
 import { misorderedOmens } from '@/core/omen-order';
 import { currentChoice, type Choice } from '@/core/choices';
 import type { Command } from '@/core/commands';
-import { banishServicePrice, omenSlots, resonanceApart, resonanceAt, ritualMaxTargets, sellPrice } from '@/core/shop';
+import { banishServicePrice, canFreeReroll, omenSlots, resonanceApart, resonanceAt, ritualMaxTargets, sellPrice } from '@/core/shop';
+import { canRerollGift } from '@/core/choices';
 import { resonanceOf } from '@/core/content/resonance';
 import type { Card, RunState, ShopItem } from '@/core/types';
 import type { App, Screen } from '@/game/app';
@@ -23,6 +24,7 @@ import { layoutCoach } from '../tutorial';
 import { button, confirmDialog, hideTooltip, modal, withCoin } from '../widgets';
 import { makeReorderable } from '../reorder';
 import { rich } from '../rich';
+import { uiRerollWave } from '../ui-fx';
 import { canReplaceFor, goldAfter } from '../omen-replace';
 import { firstShop, firstShopDue } from '@/tutorial/first-shop';
 import { cardThumb, deckGrid, menuButton, showCombos, showDeck, showHelp, showRunMenu } from './common';
@@ -166,7 +168,13 @@ export class ShopScreen implements Screen {
       // Середина прокручивается сама; шапка и кнопки на месте — ничего не прячется под панелью
       h('div.shop-body', null, [
       h('div.shop-goods', null, [
-        h('section.shop-section', { dataset: { shop: 'omens' } }, [h('h2.shop-label', null, t('shop.omens')), h('div.ware-list', null, omenRows)]),
+        h('section.shop-section', { dataset: { shop: 'omens' } }, [
+          h('div.shop-label-row', null, [
+            h('h2.shop-label', null, t('shop.omens')),
+            this.freeRerollButton(),
+          ]),
+          h('div.ware-list', null, omenRows),
+        ]),
         goods.length
           ? h('section.shop-section', { dataset: { shop: 'items' } }, [
               h('div.shop-label-row', null, [
@@ -198,6 +206,47 @@ export class ShopScreen implements Screen {
     this.el.querySelector('.shop-body')?.scrollTo({ top: keepScroll });
     this.prev = { gold: run.gold, omenUids: new Set(run.omens.map((o) => o.uid)), offers };
     this.paintGiving();
+  }
+
+  /** Бесплатный переброс Обсерватории в шапке прилавка ЗНАМЕНИЯ (MN.7, вариант 3.1A, без точек ·). */
+  private freeRerollButton(): HTMLElement | null {
+    const run = this.run;
+    if (run.daily || run.archive || run.challenge || run.tutorial) return null;
+    const used = run.freeRerollAnte === run.ante;
+    const can = canFreeReroll(run) && this.app.money.canClaimRewarded;
+    if (!used && !can) return null;
+    const tickets = this.app.money.tickets;
+    const full = used
+      ? t('atlas.rwFreeRerollDone')
+      : tickets > 0
+        ? t('atlas.rwFreeRerollTicket', { n: tickets })
+        : t('atlas.rwFreeRerollFree');
+    const short = used
+      ? t('atlas.rwFreeRerollDone')
+      : tickets > 0
+        ? `${t('atlas.rwFreeReroll')} (${tickets})`
+        : t('atlas.rwFreeReroll');
+    const b = h(`button.shop-rw-reroll${used ? '.is-done' : ''}`, { type: 'button', ariaLabel: full }, [
+      used ? icon('check') : icon(tickets > 0 ? 'ticket' : 'video'),
+      h('span.rw-full', null, full),
+      h('span.rw-short', null, short),
+    ]);
+    b.disabled = used;
+    b.addEventListener('click', () => {
+      if (b.disabled) return;
+      b.disabled = true;
+      void this.app.runs.freeReroll().then((ok) => {
+        if (ok) {
+          this.app.svc.audio.bell(4);
+          this.render();
+          uiRerollWave(this.app, this.el.querySelector<HTMLElement>('[data-shop="omens"]'));
+          requestAnimationFrame(layoutCoach);
+        } else {
+          b.disabled = false;
+        }
+      });
+    });
+    return b;
   }
 
   /** Высота экрана без системных зон (вырез, кнопки Telegram): по ней включается плотный вид. */
@@ -558,6 +607,16 @@ export class ShopScreen implements Screen {
         take: (index) => this.takeGift(choice, index),
         skip: () => this.resolve({ c: 'skip' }, 'coin', () => track('gift_skip', { ante: this.run.ante, deck: this.run.deck.length })),
         deck: () => showDeck(this.run),
+        reroll: canRerollGift(this.run) && this.app.money.canClaimRewarded
+          ? async () => {
+              const ok = await this.app.runs.rerollGift();
+              if (ok) {
+                this.app.svc.audio.bell(4);
+                this.showPack();
+              }
+              return ok;
+            }
+          : undefined,
       });
       // Вариант дара не нарисовать (карту Возвышения убрали) — дар отменяется, чтобы не застрять
       if (!shown) this.resolve({ c: 'skip' }, 'click');

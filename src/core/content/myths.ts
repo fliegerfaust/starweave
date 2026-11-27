@@ -28,8 +28,8 @@ export interface MythDef {
 /** Свет мифа за каждую звезду фигуры, к рангам карт (MY.6: подобрано симом — мифы дают боту ~+0.8 главы). */
 export const MYTH_STAR_LIGHT = 4;
 
-/** Ступень «Мифы»: найти 6 разных созвездий. */
-export const MYTHS_UNLOCK: Unlock = { kind: 'combos', count: 6 };
+/** Ступень «Мифы»: найти 3 разных созвездия (HK.1: хук 4×4 виден уже в 1–2 забеге). */
+export const MYTHS_UNLOCK: Unlock = { kind: 'combos', count: 3 };
 
 export const MYTHS: readonly MythDef[] = [
   { id: 'cassiopeia', cells: [[0, 0], [1, 1], [0, 2], [1, 3]], cond: 'suit', x: 2 },

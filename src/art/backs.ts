@@ -270,6 +270,156 @@ export function drawEngravedBack(ctx: Ctx, S: BackStyle, w: number, h: number): 
     }
     ctx.restore();
     ctx.fillStyle = lin(ctx, 0, h * 0.18, 0, h * 0.26, GOLD); ctx.beginPath(); sparklePath(ctx, cx, h * 0.21, w * (tiny ? 0.09 : 0.065), 4, 0.24); ctx.fill();
+  } else if (id === 'wayfarer') {
+    // «Путник»: компасная роза ветров в двойном кольце и путеводная звезда
+    const R = w * 0.34;
+    ctx.lineWidth = L * 1.4; ctx.strokeStyle = ink(0.75); circle(ctx, cx, cy, R); ctx.stroke();
+    ctx.lineWidth = L * 0.9; ctx.strokeStyle = ink(0.45); circle(ctx, cx, cy, R * 0.78); ctx.stroke();
+    if (!tiny) {
+      ctx.strokeStyle = ink(0.4); ctx.beginPath();
+      for (let i = 0; i < 32; i++) {
+        const a = (i / 32) * TAU, k = i % 4 === 0 ? 0.78 : 0.9;
+        ctx.moveTo(cx + cos(a) * R * k, cy + sin(a) * R * k);
+        ctx.lineTo(cx + cos(a) * R, cy + sin(a) * R);
+      }
+      ctx.stroke();
+    }
+    ctx.strokeStyle = ink(0.65); ctx.lineWidth = L;
+    ctx.beginPath(); sparklePath(ctx, cx, cy, R * 0.72, 4, 0.26, PI / 4); ctx.stroke();
+    ctx.fillStyle = lin(ctx, cx, cy - R * 0.9, cx, cy + R * 0.9, GOLD);
+    ctx.beginPath(); sparklePath(ctx, cx, cy, R * 0.88, 4, 0.2); ctx.fill();
+    circle(ctx, cx, cy, w * 0.03); ctx.fillStyle = S.field[1]; ctx.fill();
+    for (const sy of [-1, 1]) star(cx, cy + sy * h * 0.34, w * 0.015, 0.85);
+  } else if (id === 'eclipse') {
+    // «Корона затмения»: тёмный диск с сияющей короной и парными серпами
+    const R = w * 0.25;
+    ctx.strokeStyle = ink(0.55); ctx.lineWidth = L * (tiny ? 1.3 : 1);
+    ctx.beginPath();
+    const rays = tiny ? 16 : 36;
+    for (let i = 0; i < rays; i++) {
+      const a = (i / rays) * TAU, ext = i % 3 === 0 ? 1.55 : i % 2 === 0 ? 1.34 : 1.22;
+      ctx.moveTo(cx + cos(a) * R * 1.02, cy + sin(a) * R * 1.02);
+      ctx.lineTo(cx + cos(a) * R * ext, cy + sin(a) * R * ext);
+    }
+    ctx.stroke();
+    ctx.fillStyle = S.field[1]; circle(ctx, cx, cy, R); ctx.fill();
+    ctx.lineWidth = L * 2; ctx.strokeStyle = lin(ctx, cx - R, cy - R, cx + R, cy + R, GOLD); circle(ctx, cx, cy, R); ctx.stroke();
+    ctx.lineWidth = L; ctx.strokeStyle = ink(0.5); circle(ctx, cx, cy, R * 1.12); ctx.stroke();
+    for (const sy of [-1, 1]) {
+      const y = cy + sy * (R * 1.55);
+      ctx.fillStyle = lin(ctx, 0, y - w * 0.05, 0, y + w * 0.05, GOLD);
+      ctx.beginPath(); sparklePath(ctx, cx, y, w * 0.05, 4, 0.25); ctx.fill();
+    }
+  } else if (id === 'sevenNights') {
+    // «Семь ночей»: семь лунных фаз по вертикальной дуге и центральная звезда
+    const r = w * 0.055;
+    ctx.strokeStyle = ink(0.45); ctx.lineWidth = L;
+    ctx.beginPath(); ctx.moveTo(cx, h * 0.16); ctx.lineTo(cx, h * 0.84); ctx.stroke();
+    for (let i = -3; i <= 3; i++) {
+      const y = cy + i * h * 0.095;
+      const rr0 = i === 0 ? r * 1.45 : r * (1 - abs(i) * 0.1);
+      ctx.fillStyle = i === 0 ? lin(ctx, cx, y - rr0, cx, y + rr0, GOLD) : ink(0.75);
+      circle(ctx, cx, y, rr0); ctx.fill();
+      if (i !== 0) {
+        ctx.fillStyle = S.field[1];
+        circle(ctx, cx + Math.sign(i) * rr0 * 0.45, y, rr0 * 0.9); ctx.fill();
+      }
+    }
+    ctx.lineWidth = L * 1.2; ctx.strokeStyle = ink(0.6); circle(ctx, cx, cy, w * 0.32); ctx.stroke();
+  } else if (id === 'moondust') {
+    // «Лунная пыль»: крупный полумесяц в кольце и россыпь звёздной пыли
+    const R = w * 0.28;
+    ctx.lineWidth = L * 1.1; ctx.strokeStyle = ink(0.45); circle(ctx, cx, cy, R * 1.18); ctx.stroke();
+    ctx.fillStyle = lin(ctx, cx - R, cy - R, cx + R, cy + R, GOLD);
+    circle(ctx, cx, cy, R); ctx.fill();
+    ctx.fillStyle = S.field[0];
+    circle(ctx, cx + R * 0.38, cy - R * 0.18, R * 0.86); ctx.fill();
+    for (const [dx, dy, s] of [[0.18, -0.1, 0.06], [0.34, 0.14, 0.035], [0.12, 0.22, 0.025], [-0.28, -0.32, 0.03], [0.28, -0.34, 0.025]] as Pt3[]) {
+      ctx.fillStyle = lin(ctx, 0, cy + dy * w - w * s, 0, cy + dy * w + w * s, GOLD);
+      ctx.beginPath(); sparklePath(ctx, cx + dx * w, cy + dy * w, w * s, 4, 0.25); ctx.fill();
+    }
+  } else if (id === 'parchment') {
+    // «Бумажная карта»: старинный меридианный глобус
+    const R = w * 0.34;
+    ctx.lineWidth = L * 1.5; ctx.strokeStyle = ink(0.8); circle(ctx, cx, cy, R); ctx.stroke();
+    ctx.lineWidth = L * 0.9; ctx.strokeStyle = ink(0.45);
+    for (const k of [0.32, 0.65]) {
+      ctx.beginPath(); ctx.ellipse(cx, cy, R * k, R, 0, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(cx, cy, R, R * k, 0, 0, TAU); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
+    ctx.fillStyle = lin(ctx, cx, cy - w * 0.09, cx, cy + w * 0.09, GOLD);
+    ctx.beginPath(); sparklePath(ctx, cx, cy, w * 0.09, 4, 0.25); ctx.fill();
+  } else if (id === 'chronometer') {
+    // «Хронометр»: звёздный циферблат с 12 делениями и стрелками
+    const R = w * 0.35;
+    ctx.lineWidth = L * 1.6; ctx.strokeStyle = lin(ctx, cx - R, cy - R, cx + R, cy + R, GOLD); circle(ctx, cx, cy, R); ctx.stroke();
+    ctx.lineWidth = L; ctx.strokeStyle = ink(0.5); circle(ctx, cx, cy, R * 0.84); ctx.stroke();
+    ctx.strokeStyle = ink(0.85); ctx.lineWidth = L * 1.3; ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU, k = i % 3 === 0 ? 0.72 : 0.84;
+      ctx.moveTo(cx + cos(a) * R * k, cy + sin(a) * R * k);
+      ctx.lineTo(cx + cos(a) * R * 0.96, cy + sin(a) * R * 0.96);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = lin(ctx, cx, cy - R, cx, cy + R, GOLD); ctx.lineWidth = L * 2;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + R * 0.45, cy - R * 0.48); ctx.moveTo(cx, cy); ctx.lineTo(cx - R * 0.26, cy - R * 0.22); ctx.stroke();
+    circle(ctx, cx, cy, w * 0.032); ctx.fillStyle = '#ffe6a8'; ctx.fill();
+  } else if (id === 'prismGlass') {
+    // «Стеклянная призма»: огранённый ромб с лучами преломления
+    const R = w * 0.34;
+    ctx.lineWidth = L * 1.3; ctx.strokeStyle = ink(0.65); circle(ctx, cx, cy, R); ctx.stroke();
+    const pts: Pt[] = [[cx, cy - R * 0.92], [cx + R * 0.62, cy], [cx, cy + R * 0.92], [cx - R * 0.62, cy]];
+    ctx.strokeStyle = lin(ctx, cx, cy - R, cx, cy + R, GOLD); ctx.lineWidth = L * 1.6;
+    ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.stroke();
+    ctx.lineWidth = L; ctx.strokeStyle = ink(0.5);
+    ctx.beginPath();
+    for (const [x, y] of pts) { ctx.moveTo(cx, cy); ctx.lineTo(x, y); }
+    ctx.stroke();
+    ctx.fillStyle = lin(ctx, cx, cy - R * 0.4, cx, cy + R * 0.4, GOLD);
+    ctx.beginPath(); sparklePath(ctx, cx, cy, R * 0.35, 4, 0.24); ctx.fill();
+  } else if (id === 'copper') {
+    // «Медная гравюра»: солнечная розетка из концентрических колец и лучей
+    const R = w * 0.35;
+    for (const [k, a] of [[1, 0.8], [0.76, 0.55], [0.52, 0.7]] as [number, number][]) {
+      ctx.lineWidth = L * 1.2; ctx.strokeStyle = ink(a); circle(ctx, cx, cy, R * k); ctx.stroke();
+    }
+    ctx.strokeStyle = ink(0.55); ctx.lineWidth = L; ctx.beginPath();
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * TAU;
+      ctx.moveTo(cx + cos(a) * R * 0.52, cy + sin(a) * R * 0.52);
+      ctx.lineTo(cx + cos(a) * R, cy + sin(a) * R);
+    }
+    ctx.stroke();
+    ctx.fillStyle = lin(ctx, cx, cy - R * 0.45, cx, cy + R * 0.45, GOLD);
+    ctx.beginPath(); sparklePath(ctx, cx, cy, R * 0.45, 8, 0.34); ctx.fill();
+  } else if (id === 'skyHeart') {
+    // «Сердце неба»: кристальный 8-лучевой ореол в овальной рамке
+    const R = w * 0.34;
+    ctx.lineWidth = L * 1.4; ctx.strokeStyle = lin(ctx, cx, cy - R, cx, cy + R, GOLD);
+    ctx.beginPath(); ctx.ellipse(cx, cy, R * 0.82, R * 1.15, 0, 0, TAU); ctx.stroke();
+    ctx.lineWidth = L; ctx.strokeStyle = ink(0.55);
+    ctx.beginPath(); sparklePath(ctx, cx, cy, R * 0.9, 8, 0.28); ctx.stroke();
+    ctx.fillStyle = lin(ctx, cx, cy - R * 0.6, cx, cy + R * 0.6, GOLD);
+    ctx.beginPath(); sparklePath(ctx, cx, cy, R * 0.58, 4, 0.24); ctx.fill();
+    ctx.fillStyle = '#fff6d6'; ctx.beginPath(); sparklePath(ctx, cx, cy, R * 0.22, 4, 0.3); ctx.fill();
+  } else {
+    // «Вечный свет» и запасной узор для любых будущих рубашек: двойная лучистая звезда
+    const R = w * 0.35;
+    ctx.lineWidth = L * 1.4; ctx.strokeStyle = lin(ctx, cx - R, cy - R, cx + R, cy + R, GOLD); circle(ctx, cx, cy, R); ctx.stroke();
+    ctx.lineWidth = L; ctx.strokeStyle = ink(0.5); circle(ctx, cx, cy, R * 0.72); ctx.stroke();
+    if (!tiny) {
+      ctx.strokeStyle = ink(0.45); ctx.beginPath();
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * TAU, k = i % 2 ? 0.8 : 1.08;
+        ctx.moveTo(cx + cos(a) * R * 0.45, cy + sin(a) * R * 0.45);
+        ctx.lineTo(cx + cos(a) * R * k, cy + sin(a) * R * k);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = lin(ctx, cx, cy - R * 0.78, cx, cy + R * 0.78, GOLD);
+    ctx.beginPath(); sparklePath(ctx, cx, cy, R * 0.76, 8, 0.24); ctx.fill();
+    ctx.fillStyle = '#fff8dc'; ctx.beginPath(); sparklePath(ctx, cx, cy, R * 0.32, 4, 0.26); ctx.fill();
   }
   ctx.restore();
   neatline(ctx, w, h, S, tiny, L);

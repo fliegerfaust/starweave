@@ -465,6 +465,7 @@ interface Program {
 }
 
 export class GlFx {
+  private readonly host: HTMLElement;
   private readonly canvas: HTMLCanvasElement;
   private readonly gl: WebGL2RenderingContext;
   /** Характер текущего хода; эффект запоминает его при создании и доживает в нём. */
@@ -517,6 +518,7 @@ export class GlFx {
   }
 
   private constructor(host: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, level: FxLevel, private readonly onState: (state: FxState, value: number) => void, fixed: boolean) {
+    this.host = host;
     this.canvas = canvas;
     this.gl = gl;
     this.spec = LOOKS.nova;
@@ -725,6 +727,36 @@ export class GlFx {
 
   setLook(look: FxLook): void {
     this.spec = LOOKS[look];
+  }
+
+  /**
+   * Поднимает слой шейдеров в корень `document.body` поверх `#ui` и всех модалок на время
+   * UI-вспышки (`#stage` — `position: fixed`, он создаёт отдельный stacking context под `#ui`).
+   * После затухания всех эффектов холст автоматически возвращается в `#stage`.
+   */
+  setOverlay(on: boolean): void {
+    if (on) {
+      if (this.canvas.parentElement !== document.body) document.body.append(this.canvas);
+      this.canvas.style.zIndex = '80';
+    } else {
+      if (this.canvas.parentElement !== this.host) this.host.append(this.canvas);
+      this.canvas.style.zIndex = '';
+    }
+  }
+
+  /** Если шейдеры ещё ждут ленивой сборки, завершает её по клику игрока ради UI-эффекта. */
+  ensureReady(): boolean {
+    if (!this.enabled || this.lost || this.guard.level >= 2) return false;
+    if (!this.ready && this.pendingBuild) {
+      const prevRush = this.rush;
+      const prevParallel = this.parallel;
+      this.rush = true;
+      this.parallel = false;
+      this.prepare();
+      this.rush = prevRush;
+      this.parallel = prevParallel;
+    }
+    return this.active;
   }
 
   private use(p: Program, ramp: [Rgb, Rgb, Rgb], spec: LookSpec): Uniforms {
@@ -1087,6 +1119,7 @@ export class GlFx {
         this.gl.clearColor(0, 0, 0, 0);
         this.gl.clear(this.gl.COLOR_BUFFER_BIT);
         this.canvas.style.visibility = 'hidden';
+        this.setOverlay(false);
         this.dirty = false;
       }
       if (this.ambient) this.judge(frameSeconds);

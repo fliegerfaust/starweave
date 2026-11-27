@@ -10,6 +10,7 @@ import { canvasImg, dpr, h } from './dom';
 import { icon } from './icons';
 import { sceneRibbon, sceneWindow } from './scene-window';
 import { cardThumb } from './screens/common';
+import { uiTapBurst } from './ui-fx';
 import { button, withCoin, type ModalHandle } from './widgets';
 
 /** Что игрок видит у варианта дара: карта, имя, правило, у Возвышения — «было». */
@@ -40,6 +41,8 @@ export interface GiftHandlers {
   skip(): void;
   /** Лист колоды: кнопка «Колода · N» под выбором. */
   deck(): void;
+  /** Перебросить 3 варианта Дара за билет или ролик (MN.5, вариант 3.2A, 1/главу). */
+  reroll?: () => Promise<boolean>;
 }
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('calm');
@@ -255,6 +258,28 @@ export function showGift(app: App, run: RunState, choice: Extract<Choice, { kind
     handlers.skip();
   }
 
+  const skipBtn = button(withCoin(t('gift.skip', { n: GIFT_SKIP_GOLD })), () => void skip(), { variant: 'secondary' });
+  const rerollBtn = handlers.reroll
+    ? (() => {
+        const tickets = app.money.tickets;
+        const lbl = tickets > 0 ? `${t('atlas.rwGiftReroll')} (${tickets})` : t('atlas.rwGiftReroll');
+        const rb = button(
+          h('span.btn-row', null, [icon(tickets > 0 ? 'ticket' : 'video'), h('span', null, lbl)]),
+          () => {
+            if (busy || rb.disabled) return;
+            rb.disabled = true;
+            uiTapBurst(app, rb, { color: '#7fe0ff', radius: 64, sparks: 24, haptic: 'ignite' });
+            void handlers.reroll!().then((ok) => {
+              if (ok) close();
+              else rb.disabled = false;
+            });
+          },
+          { variant: 'secondary', className: 'gift-reroll' },
+        );
+        return rb;
+      })()
+    : null;
+
   const scene = sceneWindow({
     className: 'gift-scene',
     label: t('gift.title'),
@@ -266,8 +291,8 @@ export function showGift(app: App, run: RunState, choice: Extract<Choice, { kind
     ],
     acts: [
       takeBtn,
-      button(withCoin(t('gift.skip', { n: GIFT_SKIP_GOLD })), () => void skip(), { variant: 'secondary' }),
-      h('div.scene-lights', null, deckBtn),
+      rerollBtn ? h('div.gift-pair', null, [skipBtn, rerollBtn]) : skipBtn,
+      h('div.scene-lights', null, [deckBtn]),
     ],
   });
 

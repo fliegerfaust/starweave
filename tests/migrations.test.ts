@@ -127,11 +127,22 @@ describe('сохранение забега (TD.1)', () => {
 });
 
 describe('профиль (TD.1)', () => {
-  it('профиль 0.5.9 читается без потерь', () => {
+  it('профиль 0.5.9 (v1) мигрирует в v2 без потерь и начисляет ретроактивные Лучи (SP.2)', () => {
     mem.set(KEYS.profile, JSON.stringify(PROFILE_059));
     const p = loadProfile();
-    expect(p).toMatchObject(PROFILE_059);
+    const { version: _v, ...rest } = PROFILE_059;
+    expect(p).toMatchObject(rest);
     expect(p.version).toBe(PROFILE_VERSION);
+    expect(p.starPath?.xp).toBe(7 * 120 + 1 * 250);
+  });
+
+  it('фикстура profile-v1.json мигрирует в v2 с учётом Затмений', () => {
+    mem.set(KEYS.profile, fixture('profile-v1.json'));
+    const p = loadProfile();
+    expect(p.version).toBe(PROFILE_VERSION);
+    expect(p.runs).toBe(7);
+    expect(p.eclipses).toBe(4);
+    expect(p.starPath?.xp).toBe(7 * 120 + 1 * 250 + 4 * 40);
   });
 
   it('битые поля заменяются значениями по умолчанию, остальное сохраняется', () => {

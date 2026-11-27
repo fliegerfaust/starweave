@@ -5,6 +5,8 @@ import { hashSeed } from '@/core/rng';
 import type { TutorialGift } from '@/core/run';
 import { COMBO_IDS, type ComboId, type RunState } from '@/core/types';
 import { KEYS, storage } from './storage';
+import { CURRENT_SEASON_ID, retroactiveRays } from './star-path';
+import { QUESTS } from './quests';
 
 export interface DailyRecord {
   date: string;
@@ -21,8 +23,44 @@ export interface ArchiveRecord {
   won?: boolean;
 }
 
+/** Состояние Звёздного пути (SP.2). */
+export interface StarPathState {
+  seasonId: string;
+  xp: number;
+  claimedFree: number[];
+  claimedPremium: number[];
+  prestigeClaimed?: number;
+}
+
+export interface QuestProgress {
+  id: string;
+  progress: number;
+  claimed: boolean;
+}
+
+/** Состояние ежедневных заданий (SP.2). */
+export interface DailyQuestsState {
+  date: string;
+  quests: QuestProgress[];
+  rerollsUsed?: number;
+  allClaimed?: boolean;
+  /** 4-я мета-точка rewarded (×2 Лучи за дейлик, 1 раз в день). */
+  doubledToday?: boolean;
+}
+
+/** Состояние Серии 7 дней (SP.2). */
+export interface StreakState {
+  count: number;
+  lastClaimDate: string;
+  lastActiveDate: string;
+  shieldUsed?: boolean;
+  weeksDone?: number;
+  /** Если серия сорвалась — с какого дня можно восстановить за билет/ролик. */
+  brokenFrom?: number;
+}
+
 export interface Profile {
-  version: 1;
+  version: 2;
   runs: number;
   wins: number;
   bestAnte: number;
@@ -52,13 +90,35 @@ export interface Profile {
   tamed?: Record<string, number>;
   /** Золото и Знамения пройденного обучения — ждут первого забега. */
   tutorialGift?: TutorialGift;
-  /** Когда игрок впервые открыл игру (мс): первые сутки без межстраничной рекламы. */
+  /** Когда игрок впервые открыл игру (мс). */
   firstSeen?: number;
+  /** Звёздный путь (SP.2). */
+  starPath?: StarPathState;
+  /** Ежедневные задания (SP.2). */
+  quests?: DailyQuestsState;
+  /** Серия 7 дней (SP.2). */
+  streak?: StreakState;
+  /** Билеты без рекламы (consumable, 0..999). */
+  adSkipTickets?: number;
+  /** Кольцевой буфер последних id транзакций начисления билетов (идемпотентность). */
+  ticketTx?: string[];
+  /** Косметика, заработанная в Звёздном пути и Серии 7 дней (`back:*`, `sky:*`, `cross:*`, `frame:*`). */
+  earnedCosmetics?: string[];
+  /** Титулы, заработанные в Звёздном пути. */
+  earnedTitles?: string[];
+  /** Выбранный титул профиля. */
+  activeTitle?: string;
+  /** Время первого показа Стартового набора (мс, таймер 72 ч). */
+  starterOfferShownAt?: number;
+  /** Дата окончания 30-дневного Звёздного пропуска (мс). */
+  starPassUntil?: number;
+  /** Разовый подарок Лучей за завершение обучения уже выдан. */
+  tutorialRaysClaimed?: boolean;
 }
 
 export function emptyProfile(): Profile {
   return {
-    version: 1,
+    version: 2,
     runs: 0,
     wins: 0,
     bestAnte: 0,
@@ -76,23 +136,39 @@ export function emptyProfile(): Profile {
 }
 
 /** Текущая версия профиля. Новая версия — шаг в `PROFILE_MIGRATIONS` и тест на старый JSON. */
-export const PROFILE_VERSION = 1;
+export const PROFILE_VERSION = 2;
 
 /**
- * Шаги миграции: `n` переводит профиль версии `n` в `n + 1`. Профили 0.5.x — версия 1,
- * поэтому пока шагов нет; добавленные позже поля заполняет `sanitizeProfile` значениями
- * по умолчанию.
+ * Шаги миграции: `n` переводит профиль версии `n` в `n + 1`.
+ * 1 -> 2 (SP.2): добавляется Звёздный путь с ретроактивным начислением Лучей ветеранам.
  */
-const PROFILE_MIGRATIONS: Record<number, (p: Record<string, unknown>) => void> = {};
+const PROFILE_MIGRATIONS: Record<number, (p: Record<string, unknown>) => void> = {
+  1(p) {
+    const runs = typeof p.runs === 'number' && Number.isFinite(p.runs) && p.runs > 0 ? p.runs : 0;
+    const wins = typeof p.wins === 'number' && Number.isFinite(p.wins) && p.wins > 0 ? p.wins : 0;
+    const eclipses = typeof p.eclipses === 'number' && Number.isFinite(p.eclipses) && p.eclipses > 0 ? p.eclipses : 0;
+    if (runs > 0 && !p.starPath) {
+      const xp = retroactiveRays({ runs, wins, eclipses });
+      if (xp > 0) {
+        p.starPath = { seasonId: CURRENT_SEASON_ID, xp, claimedFree: [], claimedPremium: [], prestigeClaimed: 0 };
+      }
+    }
+    p.version = 2;
+  },
+};
 
 type Raw = Record<string, unknown>;
 const isObj = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown, def: number): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : def);
 const strs = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x.length <= 64))] : []);
+const ints = (v: unknown, max: number): number[] =>
+  Array.isArray(v)
+    ? [...new Set(v.filter((x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= max))].sort((a, b) => a - b)
+    : [];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Профиль из сырых данных (TD.1): каждое поле проверяется по типу, неверное заменяется
+ * Профиль из сырых данных (TD.1 / SP.2): каждое поле проверяется по типу, неверное заменяется
  * значением по умолчанию — `seenOmens: null` из облака или старой сборки больше не роняет игру.
  */
 export function sanitizeProfile(p: Raw): Profile {
@@ -139,7 +215,85 @@ export function sanitizeProfile(p: Raw): Profile {
     if (Object.keys(tamed).length) out.tamed = tamed;
   }
   if (isObj(p.tutorialGift)) out.tutorialGift = { gold: num(p.tutorialGift.gold, 0) };
+  // Новые поля v2 (SP.2)
+  if (isObj(p.starPath)) {
+    const sp = p.starPath;
+    const seasonId = typeof sp.seasonId === 'string' && sp.seasonId.length <= 24 ? sp.seasonId : CURRENT_SEASON_ID;
+    out.starPath = {
+      seasonId,
+      xp: Math.floor(num(sp.xp, 0)),
+      claimedFree: ints(sp.claimedFree, 30),
+      claimedPremium: ints(sp.claimedPremium, 30),
+      ...(num(sp.prestigeClaimed, 0) > 0 ? { prestigeClaimed: Math.floor(num(sp.prestigeClaimed, 0)) } : {}),
+    };
+  }
+  if (isObj(p.quests) && typeof p.quests.date === 'string' && DATE.test(p.quests.date) && Array.isArray(p.quests.quests)) {
+    const valid = p.quests.quests
+      .filter((q): q is Raw => isObj(q) && typeof q.id === 'string' && Object.hasOwn(QUESTS, q.id))
+      .slice(0, 3)
+      .map((q) => ({ id: q.id as string, progress: Math.floor(num(q.progress, 0)), claimed: q.claimed === true }));
+    if (valid.length) {
+      out.quests = {
+        date: p.quests.date,
+        quests: valid,
+        ...(num(p.quests.rerollsUsed, 0) > 0 ? { rerollsUsed: Math.min(1, Math.floor(num(p.quests.rerollsUsed, 0))) } : {}),
+        ...(p.quests.allClaimed === true ? { allClaimed: true } : {}),
+        ...(p.quests.doubledToday === true ? { doubledToday: true } : {}),
+      };
+    }
+  }
+  if (isObj(p.streak)) {
+    const st = p.streak;
+    const lastClaimDate = typeof st.lastClaimDate === 'string' && (st.lastClaimDate === '' || DATE.test(st.lastClaimDate)) ? st.lastClaimDate : '';
+    const lastActiveDate = typeof st.lastActiveDate === 'string' && (st.lastActiveDate === '' || DATE.test(st.lastActiveDate)) ? st.lastActiveDate : '';
+    out.streak = {
+      count: Math.min(7, Math.floor(num(st.count, 0))),
+      lastClaimDate,
+      lastActiveDate,
+      ...(st.shieldUsed === true ? { shieldUsed: true } : {}),
+      ...(num(st.weeksDone, 0) > 0 ? { weeksDone: Math.floor(num(st.weeksDone, 0)) } : {}),
+      ...(num(st.brokenFrom, 0) >= 2 ? { brokenFrom: Math.min(7, Math.floor(num(st.brokenFrom, 0))) } : {}),
+    };
+  }
+  const tickets = Math.min(999, Math.floor(num(p.adSkipTickets, 0)));
+  if (tickets > 0) out.adSkipTickets = tickets;
+  const tx = strs(p.ticketTx).slice(-24);
+  if (tx.length) out.ticketTx = tx;
+  const cosmetics = strs(p.earnedCosmetics);
+  if (cosmetics.length) out.earnedCosmetics = cosmetics;
+  const titles = strs(p.earnedTitles);
+  if (titles.length) out.earnedTitles = titles;
+  if (typeof p.activeTitle === 'string' && p.activeTitle.length <= 40) out.activeTitle = p.activeTitle;
+  if (typeof p.starterOfferShownAt === 'number' && Number.isFinite(p.starterOfferShownAt) && p.starterOfferShownAt > 0) {
+    out.starterOfferShownAt = p.starterOfferShownAt;
+  }
+  if (typeof p.starPassUntil === 'number' && Number.isFinite(p.starPassUntil) && p.starPassUntil > 0) {
+    out.starPassUntil = p.starPassUntil;
+  }
+  if (p.tutorialRaysClaimed === true) out.tutorialRaysClaimed = true;
   return out;
+}
+
+/** Начислить Билеты без рекламы (с идемпотентностью по `txId` для покупок/наград). */
+export function grantTickets(p: Profile, amount: number, txId?: string): boolean {
+  const n = Math.floor(amount);
+  if (n <= 0) return false;
+  if (txId) {
+    const list = (p.ticketTx ??= []);
+    if (list.includes(txId)) return false;
+    list.push(txId);
+    if (list.length > 24) list.splice(0, list.length - 24);
+  }
+  p.adSkipTickets = Math.min(999, (p.adSkipTickets ?? 0) + n);
+  return true;
+}
+
+/** Списать 1 Билет без рекламы; возвращает true при успехе. */
+export function spendTicket(p: Profile): boolean {
+  const cur = p.adSkipTickets ?? 0;
+  if (cur <= 0) return false;
+  p.adSkipTickets = cur - 1;
+  return true;
 }
 
 /** Версия профиля, лежащего в хранилище (или null). */
@@ -185,7 +339,7 @@ export function saveProfile(p: Profile): void {
 export function isUnlocked(unlock: Unlock, p: Profile, owned: ReadonlySet<string> = new Set()): boolean {
   switch (unlock.kind) {
     case 'atlas':
-      return owned.has('atlas');
+      return owned.has('atlas_content') || owned.has('atlas');
     case 'default':
       return true;
     case 'reachAnte':

@@ -88,6 +88,7 @@ export class App {
       hold: 0,
       gl: null,
       impact: this.features.cosmicFx || (import.meta.env.DEV && impactFromUrl() === 'cosmos') ? 'cosmos' : 'none',
+      crossEffect: { primary: '#ffe6a8', secondary: '#7fe0ff' },
     };
     renderer.onResize(() => res.gl?.resize(renderer.width, renderer.height, renderer.dpr));
     if (res.impact !== 'none') {
@@ -253,6 +254,7 @@ export class App {
     const returning = p.firstSeen ? p.firstSeen < performance.timeOrigin : p.runs > 0 || p.tutorialDone;
     void (this.runs.firstLaunch() ? Promise.resolve() : this.router.goMenu()).then(() => this.platform.ready(returning));
     void this.money.refreshPurchases();
+    void this.money.loadAdConfig();
   }
 
   // ─── Настройки ──────────────────────────────────────────────────────────

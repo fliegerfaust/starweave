@@ -33,20 +33,29 @@ export interface Unlocks {
   ladder?: boolean;
 }
 
+/** Первая волна Небесных тел (HK.1): открывается рано, чтобы показать позиционный декбилдинг. */
+export const FIRST_WAVE_BODIES: readonly BodyId[] = ['polaris', 'meteor', 'pulsar'];
+
 /**
- * Лестница по главам (LD.1, вариант A, решение Дениса 28.10.2026): в личном забеге новое
- * открывается прямо по ходу, уже в первом забеге — глава 1 учит, во 2-й развилки, в 3-й дар
- * ночи, в 4-й Комета, Телескоп и два Затмения. Дальше ступени профиля открывают их с 1-й главы.
+ * Лестница по главам (LD.1 -> HK.1): в первом личном забеге 1-я ночь остаётся чистой,
+ * в конце 1-й главы открывается Трофей Затмения, во 2-й — Развилки, Мифы и Дар ночи с
+ * 3 Небесными телами, в 3-й — Комета, Телескоп и два Затмения.
  */
-export const CHAPTER_LADDER = { routes: 2, gift: 3, wonders: 4 } as const;
+export const CHAPTER_LADDER = { trophies: 1, routes: 2, gift: 2, myths: 2, bodies: 2, wonders: 3 } as const;
 
 /** Открытия забега на главе `ante`: личный забег догоняет лестницу, общий — как есть. */
 export function ladderAt(u: Unlocks, ante: number): Unlocks {
   if (!u.ladder) return u;
+  const bodies = ante >= CHAPTER_LADDER.bodies
+    ? BODY_IDS.filter((b) => u.bodies.includes(b) || FIRST_WAVE_BODIES.includes(b))
+    : u.bodies;
   return {
     ...u,
+    trophies: u.trophies || ante >= CHAPTER_LADDER.trophies,
     routes: u.routes || ante >= CHAPTER_LADDER.routes,
     gift: u.gift || ante >= CHAPTER_LADDER.gift,
+    myths: u.myths || ante >= CHAPTER_LADDER.myths,
+    bodies,
     wonders: u.wonders || ante >= CHAPTER_LADDER.wonders,
   };
 }
@@ -57,26 +66,25 @@ interface Unlockable {
   unlock?: Unlock;
 }
 
-/** Ступень «Комета и Телескоп»: дойти до 4-й главы — там они впервые и встретились (LD.1). */
+/** Ступень «Комета и Телескоп»: дойти до 3-й главы (HK.1). */
 export const WONDERS_UNLOCK: Unlock = { kind: 'reachAnte', ante: CHAPTER_LADDER.wonders };
 
-/** Ступень «Развилки»: дойти до 2-й главы — там они впервые и встретились (LD.1). */
+/** Ступень «Развилки»: дойти до 2-й главы (LD.1). */
 export const ROUTES_UNLOCK: Unlock = { kind: 'reachAnte', ante: CHAPTER_LADDER.routes };
 
 /** Ступень «Дар ночи»: закончить первый забег. */
 export const GIFT_UNLOCK: Unlock = { kind: 'runsDone', runs: 1 };
 
 /**
- * Ступень «Небесные тела»: первые три — за 3 побеждённых Затмения, остальные — за 8
- * (пока небосвод SK не раздал их по своим созвездиям).
+ * Ступень «Небесные тела» (HK.1): первые три — за 1 побеждённое Затмение, остальные — за 3.
  */
 export const BODY_UNLOCKS: Record<BodyId, Unlock> = {
-  polaris: { kind: 'eclipses', count: 3 },
-  meteor: { kind: 'eclipses', count: 3 },
-  pulsar: { kind: 'eclipses', count: 3 },
-  twin: { kind: 'eclipses', count: 8 },
-  nebula: { kind: 'eclipses', count: 8 },
-  blackhole: { kind: 'eclipses', count: 8 },
+  polaris: { kind: 'eclipses', count: 1 },
+  meteor: { kind: 'eclipses', count: 1 },
+  pulsar: { kind: 'eclipses', count: 1 },
+  twin: { kind: 'eclipses', count: 3 },
+  nebula: { kind: 'eclipses', count: 3 },
+  blackhole: { kind: 'eclipses', count: 3 },
 };
 
 function pick(list: readonly Unlockable[], open: (unlock: Unlock) => boolean): string[] {
@@ -85,7 +93,7 @@ function pick(list: readonly Unlockable[], open: (unlock: Unlock) => boolean): s
 
 /**
  * Пулы по правилу `open`: порядок — как в списках контента (от него зависят броски ГПСЧ).
- * `shared` — набор, одинаковый у всех (вызов дня): дар в нём есть, поздних тел нет.
+ * `shared` — набор, одинаковый у всех (вызов дня): дар, развилки, Мифы и 3 первых Небесных тела (HK.1).
  */
 export function contentPools(open: (unlock: Unlock) => boolean, shared = false): Unlocks {
   return {
@@ -93,12 +101,12 @@ export function contentPools(open: (unlock: Unlock) => boolean, shared = false):
     rituals: pick(RITUAL_LIST, open),
     gift: shared || open(GIFT_UNLOCK),
     routes: shared || open(ROUTES_UNLOCK),
-    // Вызов дня — только ступени 0–2, одинаковые у всех
+    // Вызов дня — общий честный набор с Мифами и 3 первыми Небесными телами (HK.1)
     wonders: !shared && open(WONDERS_UNLOCK),
     trophies: !shared && open(TROPHY_UNLOCK),
-    myths: !shared && open(MYTHS_UNLOCK),
+    myths: shared || open(MYTHS_UNLOCK),
     resonance: !shared && open(RESONANCE_UNLOCK),
-    bodies: BODY_IDS.filter((b) => open(BODY_UNLOCKS[b])),
+    bodies: shared ? [...FIRST_WAVE_BODIES] : BODY_IDS.filter((b) => open(BODY_UNLOCKS[b])),
     ladder: !shared,
   };
 }

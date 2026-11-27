@@ -1,6 +1,7 @@
 import { currentChoice, type Choice } from '@/core/choices';
 import { assertNever } from '@/core/errors';
 import { canDoubleReward, canRevive } from '@/core/run';
+import { canExtraBurn } from '@/core/night';
 import { misorderedOmens } from '@/core/omen-order';
 import type { GameEvent, RunState } from '@/core/types';
 import type { App, Screen } from '@/game/app';
@@ -9,6 +10,9 @@ import { challengeOf, challengeScore, compareToChallenge, encodeChallenge } from
 import { ROUTES_UNLOCK } from '@/core/content/pools';
 import { COLLECTIBLE_COMBOS, dailyNumber, isUnlocked } from '@/meta/profile';
 import { findsSince } from '@/meta/collection';
+import { unclaimedQuestsCount } from '@/meta/quests';
+import { hasStarPass, starPathProgress, unclaimedStarPathCount } from '@/meta/star-path';
+import { canClaimStreakToday } from '@/meta/streak';
 import { track } from '@/analytics';
 import { named, num, t } from '@/i18n';
 import { h } from '../dom';
@@ -21,6 +25,8 @@ import { shareText } from '../share';
 import { showCollection, showCombos, showDeck, showHelp, showSettings } from './common';
 import { findMark } from '../find-shelf';
 import { icon } from '../icons';
+import { featuredStarPathReward, rewardLabel, rewardThumb } from '../reward-thumb';
+import { uiOverRaysSpark } from '../ui-fx';
 import { hasJourney, journeyCard } from '../journey';
 import { chapterChain, lightButton, sceneRibbon, sceneRows, sceneTally, sceneWindow, statsTable } from '../scene-window';
 
@@ -82,6 +88,7 @@ export class NightScreen implements Screen {
         });
       }
     }
+    this.syncBonusBurn();
     this.checkPhase();
   }
 
@@ -134,9 +141,24 @@ export class NightScreen implements Screen {
     this.hud.setGuideAttention(false);
   }
 
+  private syncBonusBurn(): void {
+    const can = canExtraBurn(this.run) && this.app.money.canClaimRewarded;
+    this.hud.setBonusBurn(can, this.app.money.tickets);
+  }
+
   private burn(): void {
     if (!this.scene) return;
     if ((this.run.night?.burnsLeft ?? 0) <= 0) {
+      if (canExtraBurn(this.run) && this.app.money.canClaimRewarded) {
+        void this.app.runs.extraBurn().then((evs) => {
+          if (!evs || !this.scene) return;
+          this.hud.setMoves(this.run.night!.movesLeft, this.run.night!.burnsLeft);
+          this.app.svc.audio.bell(4);
+          this.syncBonusBurn();
+          toast(t('atlas.rwExtraBurn'));
+        });
+        return;
+      }
       toast(t('night.noBurns'), 'warn');
       return;
     }
@@ -151,6 +173,7 @@ export class NightScreen implements Screen {
     this.app.runs.tutorial?.emit({ type: 'settled', events });
     this.announceMove(events);
     this.discover();
+    this.syncBonusBurn();
     const n = this.run.night;
     if (n && n.result === 'playing') {
       if (events.some((e) => e.t === 'ignite')) {
@@ -309,7 +332,7 @@ export class NightScreen implements Screen {
           const choice = currentChoice(this.run);
           if (choice?.kind === 'trophy') this.showTrophy(choice);
         }),
-        this.app.money.rewardedOffer && canDoubleReward(this.run)
+        this.app.money.canClaimRewarded && canDoubleReward(this.run)
           ? this.adButton(t('ads.double'), async () => {
               if (await this.app.runs.doubleReward()) {
                 this.overlay?.close();
@@ -376,10 +399,10 @@ export class NightScreen implements Screen {
     const night = run.night;
     const reached = t('over.reached', { ante: run.ante, night: t(`night.${night?.kind ?? 'dusk'}`) });
     const isRecord = run.stats.bestPlacement > this.app.runs.bestBefore && run.stats.bestPlacement > 0;
-    const revive = canRevive(run) && (this.app.money.adFree || this.app.money.rewardedOffer);
+    const revive = canRevive(run) && (this.app.money.legacyFreeRevive || this.app.money.canClaimRewarded);
     const again = () => {
       this.overlay?.close();
-      this.app.runs.startRun(run.skyId);
+      this.app.runs.restartAfterLoss(run.skyId);
     };
     // Тот же расклад: те же карты в том же порядке — понять, где можно было сыграть лучше.
     // Вызов дня и так один на всех, у него своё «ещё раз» из архива
@@ -387,7 +410,7 @@ export class NightScreen implements Screen {
       ? null
       : button(h('span.btn-row', null, [icon('same'), t('over.sameDeal')]), () => {
           this.overlay?.close();
-          this.app.runs.startRun(run.skyId, false, run.stake ?? 0, run.seed);
+          this.app.runs.restartAfterLoss(run.skyId, run.stake ?? 0, run.seed);
         }, { variant: 'secondary' });
     const share = run.daily ? button(h('span.btn-row', null, [icon('share'), t('over.share')]), () => this.share(), { variant: 'secondary' }) : null;
     // Главная — «Второй шанс», если он есть (решение Дениса); иначе «Ещё забег»
@@ -403,10 +426,12 @@ export class NightScreen implements Screen {
         sceneRibbon(t('over.lostTitle'), run.daily ? `${t('menu.daily')} · ${reached}` : reached, true),
         path,
         night ? sceneTally(night.score, night.target) : null,
+        this.progressRow(),
         isRecord ? sceneRows([[t('over.record'), num(run.stats.bestPlacement)]], { gold: true }) : null,
         this.findsRow(),
         this.challengeVersus(false),
         h('p.scene-tip', null, [icon('bulb'), h('span', null, lostTip(run))]),
+        this.compactStats(run),
         statsTable(run),
       ],
       acts: [
@@ -438,9 +463,11 @@ export class NightScreen implements Screen {
         path ? null : chapterChain(),
         sceneRibbon(t('over.winTitle'), t('over.winSub', { sky: named('sky', run.skyId).name, stake: stake ? t('map.stake', { n: stake }) : t('menu.stakeNormal') })),
         path,
+        this.progressRow(),
         run.stats.bestPlacement > this.app.runs.bestBefore ? sceneRows([[t('over.record'), num(run.stats.bestPlacement)]], { gold: true }) : null,
         this.findsRow(),
         this.challengeVersus(true),
+        this.compactStats(run),
         statsTable(run),
       ],
       acts: [
@@ -476,6 +503,98 @@ export class NightScreen implements Screen {
     showCollection(this.app.profile, `${f.kind}-${f.id}`);
   }
 
+  /** Блок прогресса Звёздного пути и заданий в итогах забега (SP.5: знак Луча, докрутка полосы и onClose). */
+  private progressRow(): HTMLElement | null {
+    if (this.run.tutorial) return null;
+    const p = this.app.profile;
+    const rays = this.app.runs.runRaysEarned;
+    const passOn = hasStarPass(p, this.app.money.purchases.owned);
+    const host = h('div.over-progress');
+    let animated = false;
+
+    const paint = () => {
+      const prog = starPathProgress(p.starPath?.xp ?? 0);
+      const pathReady = unclaimedStarPathCount(p, passOn);
+      const qReady = unclaimedQuestsCount(p) + (canClaimStreakToday(p) ? 1 : 0);
+      if (rays <= 0 && pathReady <= 0 && qReady <= 0 && prog.xp <= 0) {
+        host.replaceChildren();
+        return;
+      }
+      const prevProg = starPathProgress(Math.max(0, prog.xp - rays));
+      const newPct = Math.round(prog.ratio * 100);
+      const startPct = animated || this.app.settings.reduceMotion || rays <= 0
+        ? newPct
+        : prevProg.level < prog.level
+          ? 0
+          : Math.round(prevProg.ratio * 100);
+      const open = (tab: 'path' | 'quests') => {
+        this.app.svc.audio.click();
+        void import('./star-path').then(({ showStarPath }) => showStarPath(this.app, tab, paint));
+      };
+
+      const fill = h('i', { style: { width: `${startPct}%` } });
+      const pathBtn = h('button.over-sp-row', { type: 'button' }, [
+        h('span.over-sp-top', null, [
+          h('span.over-sp-lbl', null, [icon('ray', 'icon icon-ray'), t('sp.overPath', { lvl: prog.level })]),
+          rays > 0
+            ? h('b.over-sp-add', null, [icon('ray', 'icon icon-ray'), t('sp.raysShort', { n: rays })])
+            : icon('chevron', 'icon over-sp-chev'),
+        ]),
+        h('span.over-sp-bar', { attrs: { 'aria-hidden': 'true' } }, fill),
+      ]);
+      pathBtn.addEventListener('click', () => open('path'));
+
+      const rewardRow = pathReady > 0
+        ? (() => {
+            const feat = featuredStarPathReward(p, passOn);
+            const rb = h('button.over-sp-reward', { type: 'button' }, [
+              rewardThumb(feat.reward, 32),
+              h('span.over-sp-reward-txt', null, [
+                h('b', null, t('sp.readyReward', { n: pathReady })),
+                h('small', null, rewardLabel(feat.reward)),
+              ]),
+              h('span.over-sp-claim', null, t('sp.claim')),
+            ]);
+            rb.addEventListener('click', () => open('path'));
+            return rb;
+          })()
+        : null;
+
+      const questBtn = qReady > 0
+        ? (() => {
+            const qb = h('button.over-sp-q', { type: 'button' }, [
+              h('span', null, [icon('check'), t('sp.overQuests', { n: qReady })]),
+              icon('chevron', 'icon over-sp-chev'),
+            ]);
+            qb.addEventListener('click', () => open('quests'));
+            return qb;
+          })()
+        : null;
+
+      const parts: (HTMLElement | null)[] = [pathBtn, rewardRow, questBtn];
+      host.replaceChildren(...parts.filter((x): x is HTMLElement => x !== null));
+      if (!animated && startPct !== newPct) {
+        animated = true;
+        window.setTimeout(() => {
+          fill.style.width = `${newPct}%`;
+          uiOverRaysSpark(this.app, host.querySelector<HTMLElement>('.over-sp-bar'));
+        }, 220);
+      }
+    };
+
+    paint();
+    return host.childElementCount ? host : null;
+  }
+
+  /** 1-строчная сводка статов для низких экранов <=700px (iPhone SE, Пикабу 580px, SP.4 2A). */
+  private compactStats(run: RunState): HTMLElement {
+    return h('div.stats-compact', null, [
+      h('span', null, t('sp.overStatNights', { n: run.stats.nightsWon })),
+      h('span', null, t('sp.overStatBest', { n: num(run.stats.bestPlacement) })),
+      h('span', null, t('sp.overStatGold', { n: num(run.stats.goldEarned) })),
+    ]);
+  }
+
   /** Находки забега: «Новое в Коллекции 3», знаки находок и стрелка; касание открывает Коллекцию. */
   private findsRow(): HTMLElement | null {
     const finds = this.runFinds();
@@ -495,18 +614,24 @@ export class NightScreen implements Screen {
     return b;
   }
 
-  /** Кнопка «за рекламу»: блокируется на время ролика, при неудаче — подсказка. */
+  /** Кнопка «за рекламу / за билет»: блокируется на время ролика, при неудаче — подсказка. */
   private adButton(label: string, action: () => Promise<boolean>, variant: 'primary' | 'secondary' = 'secondary'): HTMLButtonElement {
-    // С атласом «второй шанс» без ролика — кнопка без значка рекламы
-    const free = this.app.money.adFree && label === t('ads.revive');
-    const btn = button(h('span.btn-row', null, [free ? null : icon('play', 'icon ad-mark'), label]), async () => {
+    const isRevive = label === t('ads.revive');
+    const mode = this.app.money.rewardedMode(isRevive);
+    const mark = mode === 'adFree' ? null : icon(mode === 'ticket' ? 'ticket' : 'video', 'icon ad-mark');
+    const sub = mode === 'adFree'
+      ? t('ads.atlasFree')
+      : mode === 'ticket'
+        ? `${t('atlas.rwTicketOne')} (${this.app.money.tickets})`
+        : t('ads.watch');
+    const btn = button(h('span.btn-row', null, [mark, label]), async () => {
       btn.disabled = true;
       const ok = await action();
       if (!ok) {
         btn.disabled = false;
         toast(t('ads.failed'), 'warn');
       }
-    }, { variant, sub: free ? t('ads.atlasFree') : t('ads.watch'), className: 'ad-btn' });
+    }, { variant, sub, className: 'ad-btn' });
     return btn;
   }
 

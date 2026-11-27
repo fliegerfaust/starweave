@@ -71,22 +71,53 @@ test('атлас: обложка, покупка, примерочная, мец
   await expect(page.locator('.atl-buy .atl-pr')).not.toHaveText('…', { timeout: 8000 });
   await expect(page.locator('.atl-buy .tstar')).toBeVisible();
   await fits(page, '.atlas');
+  // Проверка 0 px скачков при переключении всех 5 наборов (MN.6)
+  const jumps = await page.evaluate(async () => {
+    const picks = [...document.querySelectorAll<HTMLButtonElement>('.atl-pick')];
+    const snap = () => {
+      const top = document.querySelector('.atl-top')!.getBoundingClientRect();
+      const hero = document.querySelector('.atl-hero')!.getBoundingClientRect();
+      const cta = document.querySelector('.atl-cta')!.getBoundingClientRect();
+      return { topY: Math.round(top.top), heroH: Math.round(hero.height), ctaY: Math.round(cta.top) };
+    };
+    const base = snap();
+    const diffs: string[] = [];
+    for (const p of picks) {
+      p.click();
+      await new Promise((r) => setTimeout(r, 30));
+      const cur = snap();
+      if (Math.abs(cur.topY - base.topY) > 1 || Math.abs(cur.heroH - base.heroH) > 1 || Math.abs(cur.ctaY - base.ctaY) > 1) {
+        diffs.push(`${p.textContent?.trim()}: ${JSON.stringify(cur)} vs ${JSON.stringify(base)}`);
+      }
+    }
+    picks[0]?.click();
+    return diffs;
+  });
+  expect(jumps, 'скачки интерфейса при смене наборов').toEqual([]);
   await shot(page, '20-atlas');
 
-  // Примерочная: живая сцена; касание в прокрученной ленте не уводит наверх
+  // Примерочная: живая сцена; касание в прокрученной ленте не уводит наверх; вкладка Вспышек
   await page.click('.atl-tab >> nth=1');
   await page.waitForSelector('.atl-stage canvas');
   await page.click('.atl-item:has-text("Комета")');
+  await page.click('.atl-cat >> nth=1');
   await page.click('.atl-item:has-text("Северное сияние")');
   await expect(page.locator('.atl-cta .atl-buy')).toContainText('Купить');
+  await page.click('.atl-cat >> nth=2');
+  await expect(page.locator('.stage-replay')).toBeVisible();
+  await page.click('.atl-item:has-text("Живое золото")');
+  await page.click('.stage-replay');
+  await page.waitForTimeout(350);
+  await shot(page, '24b-look-cross');
+  await page.click('.atl-cat >> nth=0');
   const kept = await page.evaluate(async () => {
-    const sc = [...document.querySelectorAll<HTMLElement>('.atl-right, .atl-body')].find((e) => e.scrollHeight > e.clientHeight + 2);
+    const sc = [...document.querySelectorAll<HTMLElement>('.atl-strip, .atl-right, .atl-body')].find((e) => e.scrollHeight > e.clientHeight + 2);
     if (!sc) return { before: 0, after: 0, visible: true };
     sc.scrollTop = sc.scrollHeight;
     const before = sc.scrollTop;
     document.querySelector<HTMLElement>('.atl-item:has(+ .atl-item) ~ .atl-item')!.click();
     await new Promise((r) => setTimeout(r, 50));
-    const again = [...document.querySelectorAll<HTMLElement>('.atl-right, .atl-body')].find((e) => e.scrollHeight > e.clientHeight + 2)!;
+    const again = [...document.querySelectorAll<HTMLElement>('.atl-strip, .atl-right, .atl-body')].find((e) => e.scrollHeight > e.clientHeight + 2)!;
     const r = document.querySelector('.atl-stage')!.getBoundingClientRect();
     return { before, after: again.scrollTop, visible: r.top >= -1 && r.bottom <= innerHeight };
   });
@@ -96,14 +127,15 @@ test('атлас: обложка, покупка, примерочная, мец
   await page.waitForTimeout(800);
   await shot(page, '24-look');
 
-  // Поддержать: набор мецената
+  // Билеты и поддержка
   await page.click('.atl-tab >> nth=2');
-  await page.waitForSelector('.hero-support canvas');
+  await page.waitForSelector('.atl-ticket-head');
   await fits(page, '.atlas');
   await shot(page, '25-patron');
   await page.click('.atl-tab >> nth=0');
   await page.waitForSelector('.hero-atlas');
 
+  await page.click('.atl-pick:has-text("Атлас")');
   await page.click('.atl-buy');
   await page.waitForSelector('[data-r="paid"]');
   await page.evaluate(() => document.querySelector<HTMLElement>('[data-r]')!.parentElement!.parentElement!.style.setProperty('visibility', 'hidden'));
@@ -112,7 +144,7 @@ test('атлас: обложка, покупка, примерочная, мец
   await page.evaluate(() => document.querySelector<HTMLElement>('[data-r]')!.parentElement!.parentElement!.style.removeProperty('visibility'));
   await page.click('[data-r="paid"]');
   await page.waitForSelector('.atl-owned');
-  expect(await page.evaluate(() => (window as unknown as W).starweave.money.purchases.has('atlas'))).toBe(true);
+  expect(await page.evaluate(() => (window as unknown as W).starweave.money.purchases.has('atlas_content'))).toBe(true);
   // Тост исчезает через ~2 с
   await page.waitForFunction(() => !document.querySelector('.toast'), null, { timeout: 5000 });
   await expect(page.locator('.atl-two .btn').nth(1)).toHaveText(/Астролябия/);
@@ -160,7 +192,7 @@ test('атлас: вкладки и состояния без вылезаний
           }
           return out;
         });
-        const audit = ((await page.evaluate(FIT_AUDIT)) as string[]).filter((p) => !p.includes('canvas') && !p.includes('за экраном') && !p.includes('atl-strip') && !p.includes('atl-body') && !p.includes('atl-right'));
+        const audit = ((await page.evaluate(FIT_AUDIT)) as string[]).filter((p) => !p.includes('canvas') && !p.includes('за экраном') && !p.includes('atl-strip') && !p.includes('atl-picker') && !p.includes('atl-body') && !p.includes('atl-right'));
         const all = [...res, ...audit];
         if (all.length) failures.push(`${tag}: ${all.slice(0, 3).join('; ')}`);
         if (lang === 'ru') await shot(page, `26-atlas-${owned ? 'owned' : 'buy'}-${focus ?? 'atlas'}`);
@@ -175,6 +207,10 @@ test('атлас на обычном сайте без покупок', async ({
   const errors = await boot(page, '');
   await openAtlas(page);
   await expect(page.locator('.atl-note')).toBeVisible();
+  const dashes = await page.evaluate(() =>
+    [...document.querySelectorAll('.atlas *')].filter((e) => !e.childElementCount && e.textContent?.trim() === '—').length,
+  );
+  expect(dashes, 'никаких одиночных прочерков — на web-версии').toBe(0);
   await fits(page, '.atlas');
   await shot(page, '23-atlas-web');
   expect(errors).toEqual([]);

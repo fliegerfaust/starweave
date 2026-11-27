@@ -36,9 +36,11 @@ export function forgetClientId(): void {
  * помеченное `?tester`. Пачка уходит с `t: 1` — сервер её хранит, но в сводку не берёт.
  */
 export function isTestTraffic(): boolean {
-  if (import.meta.env.DEV || location.pathname.includes('-test/')) return true;
+  if (import.meta.env.DEV || import.meta.env.VITE_REVIEW_MONETIZATION === '1' || location.pathname.includes('-test/')) return true;
   try {
-    const flag = new URLSearchParams(location.search).get('tester');
+    const params = new URLSearchParams(location.search);
+    if (params.get('review') === '1') return true;
+    const flag = params.get('tester');
     if (flag === '0') localStorage.removeItem(TESTER_KEY);
     else if (flag !== null) localStorage.setItem(TESTER_KEY, '1');
     return localStorage.getItem(TESTER_KEY) === '1';

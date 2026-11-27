@@ -135,7 +135,7 @@ function isChoice(c: unknown): boolean {
   if (isObj(c) && c.kind === 'trophy') return Array.isArray(c.options) && c.options.length > 0 && c.options.every(isTrophyOffer);
   if (isObj(c) && c.kind === 'comet') return Array.isArray(c.options) && c.options.every(isTrade);
   if (isObj(c) && c.kind === 'telescope') return Array.isArray(c.options) && c.options.every(isUpgrade);
-  if (isObj(c) && c.kind === 'gift') return Array.isArray(c.options) && c.options.length > 0 && c.options.every(isGiftOffer);
+  if (isObj(c) && c.kind === 'gift') return Array.isArray(c.options) && c.options.length > 0 && c.options.every(isGiftOffer) && (c.rerolled === undefined || typeof c.rerolled === 'boolean');
   if (!isObj(c) || c.kind !== 'pack' || !has(PACK_SET, c.pack) || !Array.isArray(c.options) || c.options.length === 0) return false;
   const reg = c.pack === 'omen' ? OMENS : c.pack === 'ritual' ? RITUALS : comboRegistry;
   return c.options.every((id) => has(reg, id));
