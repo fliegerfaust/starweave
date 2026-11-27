@@ -103,3 +103,54 @@ test('Звёздный путь и Задания: 2 вкладки, восст�
   expect(auditQuests).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('EN locale + Review Tools + styled review checkout without Cyrillic or middle dots (0.7.25)', async ({ browser }) => {
+  const ctx = await browser.newContext({ locale: 'en-US', viewport: { width: 375, height: 667 } });
+  const page = await ctx.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    localStorage.setItem('starweave.settings.v1', JSON.stringify({ lang: 'en', reduceMotion: true }));
+    localStorage.setItem('starweave.profile.v1', JSON.stringify({ version: 2, runs: 1, wins: 0, tutorialDone: true }));
+  });
+
+  await page.goto('/?review=1');
+  await page.waitForSelector('.menu-path');
+
+  // 1. Открываем Библиотеку -> Настройки и проверяем Review Tools на английском (0 кириллицы!)
+  await page.click('.menu-handle');
+  await page.waitForSelector('.library');
+  await page.locator('.library button', { hasText: 'Settings' }).click();
+  await page.waitForSelector('.settings-modal');
+  await expect(page.locator('.settings-modal', { hasText: 'Review tools' })).toBeVisible();
+  await page.locator('.settings-modal button', { hasText: '+350 Star Rays' }).click();
+  await page.locator('.settings-modal button', { hasText: 'Complete daily quests' }).click();
+  const settingsText = (await page.locator('.settings-modal').innerText()).replace('Русский', '');
+  expect(settingsText, 'в английских Настройках не должно быть кириллицы (кроме выбора языка «Русский»)').not.toMatch(/[А-Яа-яЁё]/);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  // 2. Открываем Star Path в EN — награды уже разблокированы Review Tools, 0 кириллицы, 0 px скачков
+  await page.locator('.menu-path >> visible=true').first().click();
+  await page.waitForSelector('.sp-modal');
+  await expect(page.locator('.sp-cell.is-ready').first()).toBeVisible();
+  const spText = await page.locator('.sp-modal').innerText();
+  expect(spText, 'в английском Star Path не должно быть кириллицы').not.toMatch(/[А-Яа-яЁё]/);
+  expect(spText, 'в английском Star Path не должно быть средних точек ·').not.toContain('·');
+  await page.keyboard.press('Escape');
+
+  // 3. Открываем Star Atlas -> нажимаем покупку Starter Pack -> проверяем фирменные кнопки и название (не starter_pack!)
+  await page.locator('.menu-buttons button', { hasText: 'Star Atlas' }).click();
+  await page.waitForSelector('.atl-buy');
+  await page.click('.atl-buy');
+  await page.waitForSelector('.rv-card');
+  const rvText = await page.locator('.rv-card').innerText();
+  expect(rvText).not.toMatch(/[А-Яа-яЁё]/);
+  expect(rvText).not.toContain('starter_pack');
+  expect(rvText).not.toContain('·');
+  await expect(page.locator('.rv-card .btn-primary')).toBeVisible();
+  await expect(page.locator('.rv-card .btn-secondary')).toBeVisible();
+  await page.click('.rv-card .btn-secondary');
+  expect(errors).toEqual([]);
+  await ctx.close();
+});

@@ -6,10 +6,16 @@ import { SUITS } from '@/core/types';
 import type { App } from '@/game/app';
 import { Haptics } from '@/engine/haptics';
 import { SPEEDS } from '@/meta/settings';
+import { todayKey } from '@/meta/profile';
+import { ensureDailyQuests, questDef } from '@/meta/quests';
+import { addStarPathRays, hasStarPass } from '@/meta/star-path';
+import { ensureStreak } from '@/meta/streak';
+import { isReviewMode } from '@/platform';
 import { canFullscreen, enterFullscreen } from '@/platform/fullscreen';
 import { canvasImg, dpr, h } from '../dom';
 import { icon } from '../icons';
-import { button, confirmDialog, modal, withCoin } from '../widgets';
+import { uiTapBurst } from '../ui-fx';
+import { button, confirmDialog, modal, toast, withCoin } from '../widgets';
 import { omenMedal } from '../hud';
 
 export const CARD_THUMB = 46;
@@ -264,8 +270,47 @@ export function showSettings(app: App, onChange?: () => void): void {
       app.runs.resetProgress();
     }), true),
   ]);
-  const ver = h('p.st-ver', null, `${t('game.title')} · v${__APP_VERSION__}`);
-  const m = modal(h('div.st-body', null, [h('div.st-col', null, [sound, game]), h('div.st-col', null, [look, other, ver])]), {
+  const review = isReviewMode()
+    ? group(c.reviewGroup, [
+        link(c.reviewRays, c.reviewRaysSub, () => {
+          const passOn = hasStarPass(app.profile, app.money.purchases.owned);
+          addStarPathRays(app.profile, 350, passOn);
+          app.runs.persistProfile();
+          app.svc.audio.bell(5);
+          uiTapBurst(app, m.el, { radius: 84, sparks: 28, haptic: 'ignite' });
+          toast(c.reviewRaysDone);
+          onChange?.();
+        }),
+        link(c.reviewQuests, c.reviewQuestsSub, () => {
+          const today = todayKey();
+          const { state } = ensureDailyQuests(app.profile, today, hasStarPass(app.profile, app.money.purchases.owned));
+          for (const q of state.quests) {
+            const def = questDef(q.id);
+            if (def && !q.claimed) q.progress = def.target;
+          }
+          const st = ensureStreak(app.profile);
+          st.lastActiveDate = today;
+          if (st.lastClaimDate === today) st.lastClaimDate = '';
+          app.runs.persistProfile();
+          app.svc.audio.bell(5);
+          uiTapBurst(app, m.el, { radius: 84, sparks: 28, haptic: 'ignite' });
+          toast(c.reviewQuestsDone);
+          onChange?.();
+        }),
+        link(c.reviewResetBuy, c.reviewResetBuySub, () => {
+          void import('@/platform/review-monetization').then(({ resetReviewOwned }) => {
+            resetReviewOwned();
+            app.profile.starPassUntil = 0;
+            app.profile.adSkipTickets = 0;
+            app.runs.persistProfile(true);
+            void app.money.refreshPurchases().then(() => onChange?.());
+            toast(c.reviewResetBuyDone);
+          });
+        }),
+      ])
+    : null;
+  const ver = h('p.st-ver', null, `${t('game.title')} v${__APP_VERSION__}`);
+  const m = modal(h('div.st-body', null, [h('div.st-col', null, [sound, game]), h('div.st-col', null, [look, other, review, ver])]), {
     title: c.title,
     className: 'settings-modal',
   });
