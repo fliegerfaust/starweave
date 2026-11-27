@@ -4416,8 +4416,8 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
   .scene-window.over .stats-grid { display: none; }
 }
 
-/* Единое окно «Звёздный путь и Задания» (AAA Battle Pass) */
-.modal-panel.sp-modal { width: min(960px, calc(100vw - 20px)); max-height: min(88vh, 690px); display: flex; flex-direction: column; overflow: hidden; }
+/* Единое окно «Звёздный путь и Задания» (AAA Battle Pass — фиксированная геометрия, 0 px скачков между вкладками) */
+.modal-panel.sp-modal { width: min(960px, calc(100vw - 20px)); height: min(88vh, 670px); max-height: min(88vh, 670px); display: flex; flex-direction: column; overflow: hidden; }
 .sp-root { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; min-width: 0; overflow: hidden; }
 .sp-head { flex: none; display: grid; gap: 8px; }
 .sp-sub-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; box-shadow: inset 0 -1px 0 var(--hair); }
@@ -4517,7 +4517,7 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
 }
 .sp-ray-src b { color: var(--gold-hi); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.sp-body { flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 10px; }
+.sp-body { flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 10px; }
 .sp-bp-stage { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .sp-lane-labels {
   display: grid;
@@ -4598,12 +4598,13 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
 .sp-ms-sub { font-size: 11.5px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
 
 @media (min-width: 720px) {
-  .sp-body { overflow: hidden; }
   .sp-bp-stage {
     display: grid;
-    grid-template-columns: 96px minmax(0, 1fr) 130px;
-    gap: 10px;
+    grid-template-columns: 82px minmax(0, 1fr) 120px;
+    gap: 8px;
     align-items: stretch;
+    height: 100%;
+    overflow: hidden;
   }
   .sp-lane-labels {
     grid-template-columns: 1fr;
@@ -4613,13 +4614,13 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
     padding: 4px 0;
   }
   .sp-lane-lbl.mid { text-align: left; }
-  .sp-rail-wrap { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 6px; align-items: center; min-height: 0; }
+  .sp-rail-wrap { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; gap: 4px; align-items: center; min-height: 0; }
   .sp-arrow {
     display: grid;
     place-items: center;
-    width: 44px;
+    width: 32px;
     height: 44px;
-    border-radius: 12px;
+    border-radius: 10px;
     border: 0;
     box-shadow: inset 0 0 0 1px rgb(var(--gold-rgb) / 0.28);
     background: rgb(14 12 38 / 0.78);
@@ -4627,18 +4628,18 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
     cursor: pointer;
   }
   .sp-arrow:hover { box-shadow: inset 0 0 0 1px var(--gold); }
-  .sp-arrow svg { width: 18px; height: 18px; }
+  .sp-arrow svg { width: 16px; height: 16px; }
   .sp-track-list {
     display: flex;
     gap: 8px;
     overflow-x: auto;
-    padding: 4px 20px 6px 2px;
+    padding: 4px 12px 6px 2px;
     scroll-snap-type: x proximity;
-    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent);
-    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent);
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 12px), transparent);
+    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 12px), transparent);
   }
   .sp-tier {
-    flex: 0 0 124px;
+    flex: 0 0 116px;
     grid-template-columns: 1fr;
     grid-template-rows: 1fr 34px 1fr;
     scroll-snap-align: start;
@@ -4647,10 +4648,11 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
     flex-direction: column;
     justify-content: center;
     text-align: center;
-    min-height: 108px;
-    padding: 8px 6px;
-    gap: 5px;
+    min-height: 96px;
+    padding: 6px 5px;
+    gap: 3px;
   }
+  .sp-cell .sp-thumb { --sz: 36px; }
   .sp-cell-st { justify-content: center; }
   .sp-milestone {
     flex-direction: column;
@@ -4659,8 +4661,11 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
     padding: 12px 8px;
   }
 }
+@media (min-width: 920px) {
+  .sp-tier { flex-basis: 124px; }
+}
 @media (min-width: 720px) and (max-height: 620px) {
-  .modal-panel.sp-modal { max-height: calc(100vh - 20px); padding-top: 14px; padding-bottom: 12px; }
+  .modal-panel.sp-modal { height: calc(100vh - 20px); max-height: calc(100vh - 20px); padding-top: 14px; padding-bottom: 12px; }
   .sp-head { gap: 6px; }
   .sp-meter { padding: 7px 12px; gap: 4px; }
   .sp-meter-sub { display: none; }
@@ -4673,6 +4678,7 @@ body.landscape .modal-panel.hall-modal:not(.sheet) .hall-skycanvas { min-height:
 }
 
 .sp-foot { flex: none; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; padding-top: 6px; border-top: 1px solid var(--hair); }
+.sp-foot:empty { display: none; }
 .sp-foot .btn { min-width: 190px; min-height: 46px; }
 
 /* Вкладка Задания и Серия 7 дней */
