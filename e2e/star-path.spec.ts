@@ -72,11 +72,25 @@ test('Звёздный путь и Задания: 2 вкладки, восст�
   );
   expect(auditPath).toEqual([]);
 
-  // Переключаемся на вкладку «Задания» — обе кнопки («Вернуть серию» и «Забрать день 1») доступны
+  // Замеряем точную геометрию окна и шапки до переключения (глобальное правило: 0 px скачков!)
+  const rectBefore = await page.evaluate(() => {
+    const m = document.querySelector<HTMLElement>('.sp-modal')!.getBoundingClientRect();
+    const h = document.querySelector<HTMLElement>('.sp-head')!.getBoundingClientRect();
+    return { mx: Math.round(m.x), my: Math.round(m.y), mw: Math.round(m.width), mh: Math.round(m.height), hy: Math.round(h.y), hh: Math.round(h.height) };
+  });
+
+  // Переключаемся на вкладку «Задания» — обе кнопки («Вернуть серию» и «Забрать день 1») доступны, окно не скачет ни на пиксель
   await page.click('.sp-tab >> nth=1');
   await page.waitForSelector('.sp-streak-grid');
   await expect(page.locator('.sp-streak-acts button', { hasText: 'Вернуть серию' })).toBeVisible();
   await expect(page.locator('.sp-streak-acts button', { hasText: 'Забрать день' })).toBeVisible();
+
+  const rectAfter = await page.evaluate(() => {
+    const m = document.querySelector<HTMLElement>('.sp-modal')!.getBoundingClientRect();
+    const h = document.querySelector<HTMLElement>('.sp-head')!.getBoundingClientRect();
+    return { mx: Math.round(m.x), my: Math.round(m.y), mw: Math.round(m.width), mh: Math.round(m.height), hy: Math.round(h.y), hh: Math.round(h.height) };
+  });
+  expect(rectAfter, 'переключение вкладок Звёздного пути не должно менять положение и размеры окна/шапки (0 px)').toEqual(rectBefore);
 
   const questsCheck = await page.evaluate(() => {
     const m = document.querySelector<HTMLElement>('.sp-modal')!;
