@@ -254,19 +254,28 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
         h('small.sp-ms-sub', null, t('sp.lvlFull', { n: ms.level })),
       ]),
     ]);
+    const railWrap = h('div.sp-rail-wrap', null, [scrollLeft, list, scrollRight]);
+    const scrollToTier = (target: HTMLElement | null | undefined, smooth: boolean) => {
+      if (!target) return;
+      const behavior: ScrollBehavior = smooth && !app.settings.reduceMotion ? 'smooth' : 'auto';
+      if (window.innerWidth >= 720) {
+        const left = Math.max(0, target.offsetLeft - (list.clientWidth - target.offsetWidth) / 2);
+        list.scrollTo({ left, behavior });
+      } else {
+        const top = Math.max(0, target.offsetTop - 6);
+        railWrap.scrollTo({ top, behavior });
+      }
+    };
+
     milestone.addEventListener('click', () => {
       app.svc.audio.click();
       uiTapBurst(app, milestone, { radius: 54, sparks: 18 });
-      list.querySelector<HTMLElement>(`[data-lvl="${ms.level}"]`)?.scrollIntoView({
-        block: 'nearest',
-        inline: 'center',
-        behavior: app.settings.reduceMotion ? 'auto' : 'smooth',
-      });
+      scrollToTier(list.querySelector<HTMLElement>(`[data-lvl="${ms.level}"]`), true);
     });
 
     const stage = h('div.sp-bp-stage', null, [
       laneLabels,
-      h('div.sp-rail-wrap', null, [scrollLeft, list, scrollRight]),
+      railWrap,
       milestone,
     ]);
     body.replaceChildren(stage);
@@ -315,8 +324,7 @@ export function showStarPath(app: App, initialTab: 'path' | 'quests' = 'path', o
       scrolledOnce = true;
       requestAnimationFrame(() => {
         const idx = Math.max(0, Math.min(STAR_PATH_TIERS.length - 1, prog.level));
-        const target = list.children[idx] as HTMLElement | undefined;
-        target?.scrollIntoView({ block: 'nearest', inline: 'center' });
+        scrollToTier(list.children[idx] as HTMLElement | undefined, false);
       });
     }
   };
