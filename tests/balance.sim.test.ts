@@ -29,7 +29,7 @@ describe.skipIf(!process.env.SIM)('баланс', () => {
     // `novice` — первый забег новичка с лестницей по главам (LD.1), `novice-old` — как до неё
     const novice = unlocksFor(emptyProfile(), false);
     const unlocks = depth === 'novice' ? novice : depth === 'novice-old' ? { ...novice, ladder: false }
-      : { ...allContent(), myths: process.env.SIM_MYTHS !== '0', resonance: process.env.SIM_RESONANCE !== '0', ...(depth === 'off' ? { gift: false, bodies: [], routes: false } : depth === 'gift' ? { bodies: [], routes: false } : depth === 'routes' ? { bodies: [] } : {}) };
+      : { ...allContent(), ladder: false, myths: process.env.SIM_MYTHS !== '0', resonance: process.env.SIM_RESONANCE !== '0', ...(depth === 'off' ? { gift: false, bodies: [], routes: false } : depth === 'gift' ? { bodies: [], routes: false } : depth === 'routes' ? { bodies: [] } : {}) };
     // Дар ночи (GF.6): сколько раз бот взял, сколько пропустил, какой стала колода к концу
     const gifts = { take: 0, skip: 0, deck: [] as number[] };
     // Экономика и длина забега (RT.6): ночей и лавок за забег, шагов без ночи, золото

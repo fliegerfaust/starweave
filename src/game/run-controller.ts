@@ -4,7 +4,7 @@ import { RuleError } from '@/core/errors';
 import { apply, newLoggedRun, type Command } from '@/core/commands';
 import { canExtraBurn } from '@/core/night';
 import { GIFT_GOLD_CAP, canDoubleReward, canRevive } from '@/core/run';
-import { canFreeReroll } from '@/core/shop';
+import { canFreeReroll, isOnboardingShop } from '@/core/shop';
 import { deserializeRun, serializeRun } from '@/core/save';
 import { applyTutorialNight, newTutorialRun, tutorialShop } from '@/core/tutorial';
 import type { GameEvent, RunState } from '@/core/types';
@@ -130,15 +130,25 @@ export class RunController {
   }
 
   /**
-   * Первый запуск без меню (CQ.3, `quickStart`, выбор Дениса — вариант C): сразу первая ночь
-   * обучения, после неё — первая ночь настоящего забега. false — показываем меню.
+   * Первый запуск без меню (`quickStart`, ONB.3): сразу 1-я ночь настоящего забега
+   * с бесшовным онбордингом, без отдельного режима обучения. false — показываем меню.
    */
   firstLaunch(): boolean {
     const { app } = this;
     const { profile } = app;
     if (!app.features.quickStart || this.hasSave || profile.tutorialDone || profile.runs > 0 || app.pendingChallenge) return false;
-    this.startTutorial('auto');
+    profile.tutorialDone = true;
+    this.persistProfile();
+    this.startRun('classic', false, 0, undefined, { onboarding: true });
+    this.doBeginNight();
     return true;
+  }
+
+  /** Мягкий рестарт 1-й ночи онбординга, если новичок всё-таки потратил все ходы. */
+  retryOnboardingNight(): void {
+    clearCoach();
+    this.startRun('classic', false, 0, undefined, { onboarding: true });
+    this.doBeginNight();
   }
 
   /** Обучение первого запуска — одна ночь: Обсерваторию потом объяснит подсказка. */
@@ -159,19 +169,20 @@ export class RunController {
   }
 
   /** `seed` — переиграть тот же расклад (после поражения); иначе случайный. */
-  startRun(skyId: string, daily = false, stake = 0, seed?: number): void {
+  startRun(skyId: string, daily = false, stake = 0, seed?: number, opts?: { onboarding?: boolean }): void {
     const { profile } = this.app;
     this.closeCurrent();
     const runSeed = daily ? dailySeed() : (seed ?? (Math.random() * 2 ** 32) >>> 0);
-    // Самый первый забег начинается со щедрой ночи и с тем, что заработано в обучении
-    const gentle = !daily && profile.runs === 0;
+    const onboarding = !!opts?.onboarding && !daily && profile.runs === 0;
+    // Самый первый забег начинается со щедрой ночи (или бесшовного онбординга)
+    const gentle = !onboarding && !daily && profile.runs === 0;
     const gift = gentle ? profile.tutorialGift : undefined;
     const unlocks = unlocksFor(profile, daily, this.app.money.purchases.owned);
-    this.run = newLoggedRun({ seed: runSeed, skyId, daily, dailyDate: daily ? todayKey() : undefined, stake: daily ? 0 : stake, gentle, gift, unlocks });
+    this.run = newLoggedRun({ seed: runSeed, skyId, daily, dailyDate: daily ? todayKey() : undefined, stake: daily ? 0 : stake, gentle, onboarding, gift, unlocks });
     // Подарок — один раз: в первый забег или никогда (первым сыгран вызов дня)
     if (!daily || profile.runs > 0) delete profile.tutorialGift;
     this.progress({ e: 'runStart' });
-    track('run_start', { runs: profile.runs, sky: skyId, stake: daily ? 0 : stake, daily, gentle, gift: !!gift, replay: seed !== undefined });
+    track('run_start', { runs: profile.runs, sky: skyId, stake: daily ? 0 : stake, daily, gentle: gentle || onboarding, gift: !!gift, replay: seed !== undefined });
     this.save();
     this.route();
   }
@@ -287,6 +298,11 @@ export class RunController {
       // Учебную ночь проиграть почти нельзя, но если вышло — начинаем обучение заново
       return;
     }
+    if (lost && run.night?.onboarding) {
+      // На 1-й ночи онбординга поражение не записываем в профиль — даём мягко переиграть
+      storage.remove(KEYS.run);
+      return;
+    }
     if (lost) {
       this.trackRunEnd('lost');
       this.bestBefore = this.app.profile.bestPlacement;
@@ -348,8 +364,19 @@ export class RunController {
     apply(run, { c: 'collectReward' });
     if (run.tutorial) run.shop = tutorialShop();
     this.save();
-    if (stay && currentChoice(run)?.kind === 'trophy') return;
+    if (stay && (currentChoice(run)?.kind === 'trophy' || currentChoice(run)?.kind === 'starterOmen')) return;
     this.route();
+  }
+
+  /** Выбор стартового Знамения 1 из 3 после 1-й ночи онбординга → сразу 2-я ночь. */
+  chooseStarterOmen(index: number): void {
+    const run = this.run;
+    const choice = run ? currentChoice(run) : null;
+    if (!run || choice?.kind !== 'starterOmen') return;
+    if (!this.guarded(() => apply(run, { c: 'choose', index }))) return;
+    this.progress({ e: 'omensShown', ids: choice.options }, run);
+    this.progress({ e: 'progress' });
+    this.doBeginNight();
   }
 
   /** Сцена трофея сыграна — в Обсерваторию (там дар ночи и лавка). */
@@ -386,7 +413,7 @@ export class RunController {
           ante: run.ante,
           nightsWon: run.stats.nightsWon,
           isNewcomer: this.app.profile.runs === 0,
-          tutorial: run.tutorial,
+          tutorial: run.tutorial || isOnboardingShop(run),
         })
       : null;
     if (ad) {

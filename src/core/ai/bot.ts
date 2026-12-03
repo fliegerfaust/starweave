@@ -195,6 +195,10 @@ export function wonderGreedy(run: RunState): void {
 /** С карты главы — до начала ночи: выбрать путь, пройти шаги без ночи, начать ночь. */
 export function enterNight(run: RunState): void {
   while (run.phase === 'map') {
+    if (currentChoice(run)?.kind === 'starterOmen') {
+      omenPickGreedy(run);
+      continue;
+    }
     pickRoute(run);
     if (isWonder(currentNode(run).route)) {
       visitWonder(run);
@@ -236,10 +240,10 @@ export function giftGreedy(run: RunState): void {
   else skipChoice(run);
 }
 
-/** Знамение 1 из 3 (Яркая ночь, пакет): самое редкое, если есть место, иначе пропуск. */
+/** Знамение 1 из 3 (Яркая ночь, пакет, старт онбординга): самое редкое, если есть место, иначе пропуск. */
 export function omenPickGreedy(run: RunState): void {
   const choice = currentChoice(run);
-  if (choice?.kind !== 'pack' || choice.pack !== 'omen') return;
+  if (choice?.kind !== 'starterOmen' && (choice?.kind !== 'pack' || choice.pack !== 'omen')) return;
   if (run.omens.length >= omenSlots(run)) return skipChoice(run);
   const best = choice.options.reduce((b, id, i) => (omenDef(id).rarity > omenDef(choice.options[b]!).rarity ? i : b), 0);
   choose(run, best);

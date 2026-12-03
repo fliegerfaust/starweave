@@ -19,14 +19,22 @@ describe('лестница открытий по главам', () => {
     expect(run.chapter.nodes).toHaveLength(3);
   });
 
-  it('глава 1 — трофей в конце, 2 — развилки, мифы, дар и 3 тела, 3 — Комета, Телескоп и два Затмения', () => {
+  it('глава 1 — трофей, 2 — развилки, 3 — дар и 3 тела, 4 — мифы, Комета, Телескоп и два Затмения', () => {
     const u = fresh().unlocks;
     expect(ladderAt(u, 1)).toMatchObject({ trophies: true, routes: false, gift: false, myths: false, wonders: false });
     expect(ladderAt(u, CHAPTER_LADDER.routes)).toMatchObject({
       trophies: true,
       routes: true,
+      gift: false,
+      myths: false,
+      wonders: false,
+      bodies: [],
+    });
+    expect(ladderAt(u, CHAPTER_LADDER.gift)).toMatchObject({
+      trophies: true,
+      routes: true,
       gift: true,
-      myths: true,
+      myths: false,
       wonders: false,
       bodies: ['polaris', 'meteor', 'pulsar'],
     });
@@ -38,12 +46,12 @@ describe('лестница открытий по главам', () => {
       wonders: true,
     });
     const run = fresh();
-    const ch2 = planChapter({ ...run, ante: 2, unlocks: ladderAt(run.unlocks, 2) });
+    const ch2 = planChapter({ ...run, ante: CHAPTER_LADDER.routes, unlocks: ladderAt(run.unlocks, CHAPTER_LADDER.routes) });
     expect(hasFork({ ...ch2, path: [] })).toBe(true);
     expect(ch2.nodes.some((n) => isWonder(n.route))).toBe(false);
-    const ch3 = planChapter({ ...run, ante: 3, unlocks: ladderAt(run.unlocks, 3) });
-    expect(ch3.nodes.some((n) => isWonder(n.route))).toBe(true);
-    expect(ch3.nodes.filter((n) => n.kind === 'eclipse')).toHaveLength(2);
+    const ch4 = planChapter({ ...run, ante: CHAPTER_LADDER.wonders, unlocks: ladderAt(run.unlocks, CHAPTER_LADDER.wonders) });
+    expect(ch4.nodes.some((n) => isWonder(n.route))).toBe(true);
+    expect(ch4.nodes.filter((n) => n.kind === 'eclipse')).toHaveLength(2);
   });
 
   it('взгляд вперёд на следующую главу видит её такой, какой она будет', () => {

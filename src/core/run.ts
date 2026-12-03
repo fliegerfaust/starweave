@@ -1,5 +1,6 @@
 import { FINAL_ANTE } from './content/balance';
 import { BOSS_LIST } from './content/bosses';
+import { starterOmenOptions } from './content/onboarding';
 import { skyDef } from './content/skies';
 import { buildDeck } from './deck';
 import { RuleError } from './errors';
@@ -13,7 +14,7 @@ import { rollGift } from './gift';
 import { rollTrophy } from './trophy';
 import { COMBO_IDS, type ComboId, type RunState } from './types';
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export interface NewRunOptions {
   seed: number;
@@ -24,6 +25,8 @@ export interface NewRunOptions {
   stake?: number;
   /** Первый забег новичка — щедрая первая ночь. */
   gentle?: boolean;
+  /** Бесшовный старт первого забега (ONB.1): 1-я ночь-минипазл и выбор 1 из 3 Знамений. */
+  onboarding?: boolean;
   /** Что игрок заработал в обучении и забирает в первый забег. */
   gift?: TutorialGift;
   /** Снимок открытий (TD.8); без него — весь контент (сим, бот, тесты). */
@@ -49,7 +52,7 @@ export function rollBoss(rng: RngState, ante: number, previous: readonly string[
   return pick(rng, pool.length ? pool : BOSS_LIST).id;
 }
 
-export function newRun({ seed, skyId = 'classic', daily = false, dailyDate, archive, stake = 0, gentle = false, gift, unlocks, challenge }: NewRunOptions): RunState {
+export function newRun({ seed, skyId = 'classic', daily = false, dailyDate, archive, stake = 0, gentle = false, onboarding = false, gift, unlocks, challenge }: NewRunOptions): RunState {
   const sky = skyDef(skyId);
   const rng = createRng(seed);
   const open = unlocks ? normalizeUnlocks(unlocks) : allContent();
@@ -88,6 +91,7 @@ export function newRun({ seed, skyId = 'classic', daily = false, dailyDate, arch
   if (challenge) run.challenge = { ante: challenge.ante, best: challenge.best };
   // Вызов дня у всех одинаковый — подыгрывать нельзя
   if (gentle && !daily && !challenge) run.gentle = true;
+  if (onboarding && !daily && !challenge) run.onboarding = true;
   if (gift && !daily && !challenge) {
     run.gold = Math.max(run.gold, Math.min(GIFT_GOLD_CAP, gift.gold));
   }
@@ -107,11 +111,19 @@ function normalizeUnlocks(u: Unlocks): Unlocks {
  */
 export function collectReward(run: RunState): void {
   if (run.phase !== 'reward' || !run.reward) throw new RuleError('noReward');
+  const onboardingFirst = !!run.night?.onboarding;
   run.gold += run.reward.total;
   run.stats.goldEarned += run.reward.total;
   const bossId = run.night?.bossId ?? null;
   run.reward = null;
   run.night = null;
+  if (onboardingFirst) {
+    run.shop = null;
+    run.phase = 'map';
+    const options = starterOmenOptions(run);
+    if (options.length) offer(run, { kind: 'starterOmen', options });
+    return;
+  }
   run.phase = 'shop';
   // Трофей Затмения (TR.1 / HK.1): приручить или Знамение — первым, до дара (открывается уже в конце 1-й главы по лестнице)
   const unlocksNow = ladderAt(run.unlocks, run.ante);
@@ -194,7 +206,7 @@ export function reviveNight(run: RunState, moves = REVIVE_MOVES): void {
 }
 
 export function canDoubleReward(run: RunState): boolean {
-  return run.phase === 'reward' && !!run.reward && run.doubledAnte !== run.ante && !isFairMode(run);
+  return run.phase === 'reward' && !!run.reward && run.doubledAnte !== run.ante && !isFairMode(run) && !run.night?.onboarding;
 }
 
 /** Удвоить награду ночи — раз за созвездие. */

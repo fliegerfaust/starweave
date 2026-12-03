@@ -20,7 +20,9 @@ export type Choice =
   /** Телескоп на пути главы (RT.4): улучшение 1 из 3 или мимо. */
   | { kind: 'telescope'; options: ScopeUpgrade[] }
   /** После победы над Затмением (TR.1): приручить или парное Знамение. */
-  | { kind: 'trophy'; options: TrophyOffer[] };
+  | { kind: 'trophy'; options: TrophyOffer[] }
+  /** Бесплатный выбор 1 из 3 стартовых Знамений после 1-й ночи онбординга (ONB.1). */
+  | { kind: 'starterOmen'; options: string[] };
 
 /** Как взять вариант выбора каждого вида. `targets` — карты колоды для ритуала. */
 interface ChoiceKindDef<C extends Choice> {
@@ -66,6 +68,15 @@ const CHOICE_KINDS: { [K in Choice['kind']]: ChoiceKindDef<Extract<Choice, { kin
     // Приручить можно всегда; Знамение без свободного слота не возьмётся (проверка в take)
     canTake: (run, choice, replace) => choice.options.some((o) => canTakeTrophy(run, o, replace)),
     take: (run, choice, index, _targets, replace) => takeTrophy(run, choice.options[index]!, replace),
+  },
+  starterOmen: {
+    canTake: (run, _choice, replace) => run.omens.length < omenSlots(run) || replace !== undefined,
+    take(run, choice, index, _targets, replace) {
+      const id = choice.options[index]!;
+      if (replace !== undefined) replaceOmen(run, replace, id);
+      else run.omens.push(createOmen(run, id));
+    },
+    done: walk,
   },
 };
 
