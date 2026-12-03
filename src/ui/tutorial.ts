@@ -4,6 +4,7 @@ import { t } from '@/i18n';
 import { h } from './dom';
 import { withMentor } from './mentor';
 import { actionText } from './rich';
+import { hasPendingInfoToast } from './widgets';
 
 export type TutorialStep =
   | 'place'
@@ -120,13 +121,13 @@ export function coach(app: App, step: TutorialStep, cell?: number): void {
     defer(step);
     return;
   }
-  // Тост ночи («Первая ночь…») посередине экрана: плашка ждёт, пока он уйдёт, — вместе
-  // они ложились друг на друга и тост закрывал «Понятно» (CQ.2)
-  if (!current && document.querySelector('#ui .toast:not(.out)')) {
+  // Тост или баннер открытия (достижение, созвездие, миф): плашка ждёт своей очереди, чтобы глаза не разбегались
+  const bannerBusy = !!document.querySelector('#ui .toast:not(.out), #ui .discovery:not(.out)') || hasPendingInfoToast();
+  if (!current && bannerBusy) {
     if (!queue.includes(step)) queue.push(step);
     clearTimeout(waitToast);
     // Вся очередь заново и по порядку: первая встанет (или снова подождёт), остальные — за ней
-    waitToast = window.setTimeout(() => queue.splice(0).forEach((s) => coach(app, s)), 400);
+    waitToast = window.setTimeout(() => queue.splice(0).forEach((s) => coach(app, s)), 300);
     return;
   }
   if (current) {
