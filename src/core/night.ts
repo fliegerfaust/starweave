@@ -250,7 +250,7 @@ function cellFate(turn: Turn, card: Card, cell: number): CellFate {
   if (own) return own;
   const myth = turn.score!.myths.some((m) => m.cells.includes(cell));
   for (const fx of turn.effects) {
-    const fate = fx.hooks.cellFate?.({ ...baseCtx(run, night, fx.data), card, cell, myth });
+    const fate = fx.hooks.cellFate?.({ ...baseCtx(run, night, fx.data), card, cell, myth, placed: cell === turn.cell });
     if (fate) return fate;
   }
   return turn.score!.shattered.includes(card.id) ? 'shattered' : 'fades';
