@@ -305,7 +305,8 @@ export class NightScreen implements Screen {
       banners.push({ kind: 'combo', id: best, count: p.combosFound!.length });
     }
     if (banners.length) {
-      announceDiscovery(banners, () => this.app.svc.audio.win(), (focus, done) => {
+      const won = this.run.night?.result === 'won';
+      announceDiscovery(banners, won ? undefined : () => this.app.svc.audio.win(), (focus, done) => {
         track('collection_hook', { from: 'banner', kind: 'myth', n: 1 });
         showCollection(this.app.profile, focus, done);
       });

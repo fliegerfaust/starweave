@@ -188,7 +188,7 @@ export class RunController {
     clearInfoToasts();
     this.closeCurrent();
     const runSeed = daily ? dailySeed() : (seed ?? (Math.random() * 2 ** 32) >>> 0);
-    const onboarding = !!opts?.onboarding && !daily && profile.runs === 0;
+    const onboarding = !!opts?.onboarding && !daily;
     // Самый первый забег начинается со щедрой ночи (или бесшовного онбординга)
     const gentle = !onboarding && !daily && profile.runs === 0;
     const gift = gentle ? profile.tutorialGift : undefined;
