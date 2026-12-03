@@ -207,7 +207,7 @@ let activeToast: HTMLElement | null = null;
 const infoQueue: { text: string; lead?: Node; onShow?: () => void }[] = [];
 
 const toastBlocked = (): boolean =>
-  !!document.querySelector('#ui .discovery:not(.out), #ui .toast:not(.out)') || document.body.classList.contains('scoring');
+  !!document.querySelector('#ui .discovery, #ui .toast') || document.body.classList.contains('scoring');
 
 /** Есть ли в очереди информационные тосты (подсказки Лебедя ждут их окончания). */
 export function hasPendingInfoToast(): boolean {

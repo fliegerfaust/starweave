@@ -107,8 +107,20 @@ test('бесшовный старт, Первое Знамение, 0 px HUD и 
   await page.screenshot({ path: `e2e-results/${test.info().project.name}/42-onb-night1.png` });
 
   // Непрерывный контроль на всём онбординге: плашки .coach, .discovery и .toast никогда не видны одновременно (ONB.6)
+  // и счётчик вызовов audio.win() на каждом ходе (чтобы не звучал дважды на победном Кресте).
   await page.evaluate(() => {
-    const w = window as unknown as { __bannerOverlaps?: string[]; __bannerTimer?: number };
+    const w = window as unknown as {
+      __bannerOverlaps?: string[];
+      __bannerTimer?: number;
+      __winCalls?: number[];
+      starweave: { svc: { audio: { win: () => void } } };
+    };
+    w.__winCalls = [];
+    const origWin = w.starweave.svc.audio.win.bind(w.starweave.svc.audio);
+    w.starweave.svc.audio.win = () => {
+      w.__winCalls!.push(performance.now());
+      return origWin();
+    };
     w.__bannerOverlaps = [];
     w.__bannerTimer = window.setInterval(() => {
       const vis = (sel: string) =>
@@ -124,11 +136,38 @@ test('бесшовный старт, Первое Знамение, 0 px HUD и 
 
   // 3 собственных хода до победы через Крест ×2
   await place(page, '3c', 15);
-  await place(page, '2c', 15);
-  await place(page, '4c', 3);
+  await page.waitForSelector('#ui .discovery:not(.cross)', { timeout: 5_000 });
+  await page.waitForFunction(() => {
+    const el = document.querySelector('#ui .discovery:not(.cross)');
+    return !!el && parseFloat(getComputedStyle(el).opacity) > 0.9;
+  }, null, { timeout: 5_000 });
+  const turn1Check = await page.evaluate(() => {
+    const w = window as unknown as { __winCalls?: number[] };
+    const el = document.querySelector('#ui .discovery:not(.cross)');
+    return { text: el?.textContent ?? '', winCount: w.__winCalls?.length ?? 0 };
+  });
+  expect(turn1Check.text).toContain('Тройка');
+  expect(turn1Check.winCount).toBe(1);
 
-  // Упрощённая награда (+5 золота, без разбивки 4 строк)
+  await place(page, '2c', 15);
+  const winCountBeforeTurn3 = await page.evaluate(() => (window as unknown as { __winCalls?: number[] }).__winCalls?.length ?? 0);
+  await place(page, '4c', 3);
+  await page.waitForSelector('#ui .discovery.cross', { timeout: 5_000 });
+  await page.waitForFunction(() => {
+    const el = document.querySelector('#ui .discovery.cross');
+    return !!el && parseFloat(getComputedStyle(el).opacity) > 0.9;
+  }, null, { timeout: 5_000 });
+  const turn3Check = await page.evaluate((before) => {
+    const w = window as unknown as { __winCalls?: number[] };
+    const el = document.querySelector('#ui .discovery.cross');
+    return { text: el?.textContent ?? '', deltaWins: (w.__winCalls?.length ?? 0) - before };
+  }, winCountBeforeTurn3);
+  expect(turn3Check.text).toContain('Крест');
+  expect(turn3Check.deltaWins).toBe(1);
+
+  // Упрощённая награда (+5 золота, без разбивки 4 строк) появляется только после полного ухода .discovery
   await page.waitForSelector('.modal-panel.reward .btn', { timeout: 10_000 });
+  expect(await page.locator('#ui .discovery').count()).toBe(0);
   expect(await page.locator('.modal-panel.reward .scene-rows').count()).toBe(0);
   await page.click('.modal-panel.reward .btn');
 

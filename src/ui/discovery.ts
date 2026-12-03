@@ -112,11 +112,12 @@ function openFind(focus: string, onShow?: () => void): void {
 function dismiss(onShow?: () => void): void {
   window.clearTimeout(timer);
   const el = current;
-  current = null;
-  if (!el) return;
+  if (!el || el.classList.contains('out')) return;
   el.classList.add('out');
   window.setTimeout(() => {
     el.remove();
+    if (current !== el) return;
+    current = null;
     next(onShow);
   }, OUT_MS);
 }
