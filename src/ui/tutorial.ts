@@ -172,16 +172,30 @@ export function layoutCoach(): void {
   el.style.transform = '';
   const h = el.offsetHeight;
   const hit = (top: number) => !!target && top < target.y + target.h + 6 && top + h > target.y - 6;
-  let top: number;
+  const overlaps = (ax: number, ay: number, aw: number, ah: number, r: Box | null, pad = 6) =>
+    !!r && ax < r.x + r.w + pad && ax + aw > r.x - pad && ay < r.y + r.h + pad && ay + ah > r.y - pad;
+  let top = 0;
   if (landscape && d) {
-    // Ландшафт: левая колонка под шапкой (ширину и край задаёт CSS)
-    const hud = box('.hud');
-    top = (hud ? hud.y + hud.h : 60) + 10;
+    // Ландшафт: левая колонка под рамой HUD (не под всей .hud с созвездиями) и не ниже кнопок
+    const hud = box('.hud-frame') ?? box('.hud');
+    const rawTop = (hud ? hud.y + hud.h : 60) + 10;
+    const acts = box('.actions');
+    const maxBottom = acts ? acts.y - 8 : vh - 10;
+    top = Math.max(safeInset('top') + 8, Math.min(rawTop, maxBottom - h));
   } else if (d) {
     const hud = box('.hud');
+    const frame = box('.hud-frame') ?? hud;
+    const acts = box('.actions');
     const gap = d.handTop - h - 10;
+    const belowHud = Math.max((hud ? hud.y + hud.h : 0) + 6, d.board.y + 4);
+    const maxBottom = Math.min(d.handTop, acts ? acts.y : d.handTop) - 8;
+    const aboveHand = maxBottom - h;
+    const frameBottom = frame ? frame.y + frame.h + 6 : safeInset('top') + 4;
+    // Сначала зазор под доской; на тесном портрете не накрываем табло .hud-frame, пока есть место на поле вдали от цели
     if (gap >= d.boardBottom + 4 && !hit(gap)) top = gap;
-    else if (target && hud && target.y < hud.y + hud.h) top = Math.max(hud.y + hud.h + 6, d.board.y + 4);
+    else if (belowHud + h <= maxBottom && !hit(belowHud)) top = belowHud;
+    else if (aboveHand >= frameBottom && !hit(aboveHand)) top = aboveHand;
+    else if (target && hud && target.y < hud.y + hud.h) top = belowHud;
     else top = Math.max(safeInset('top') + 4, hud ? hud.y + hud.h - h : 8);
   } else if (step === 'routes' && target) {
     // Развилка: плашка по центру над её звёздами (на ПК и в ландшафте карта не посередине
@@ -198,24 +212,81 @@ export function layoutCoach(): void {
     const above = target.y - el.offsetHeight - 18;
     top = above >= lo ? above : target.y + target.h + 18;
   } else {
-    // Обсерватория и карта главы: подальше от цели — сверху под шапкой или снизу над кнопками
+    // Обсерватория и карта главы: подальше от цели и в 2-колоночной лавке не перекрываем соседнюю колонку товаров
     const head = box('.shop-top, .map-top');
     const foot = box('.shop-actions, .map-dock');
-    // В Обсерватории сверху товары — плашка сначала пробует место над кнопками
-    const low = step !== 'shop' && !!target && target.y + target.h / 2 > vh / 2;
-    top = low ? (head ? head.y + head.h + 10 : safeInset('top') + 10) : (foot ? foot.y - h - 12 : vh - h - 16 - safeInset('bottom'));
-    if (hit(top)) top = low ? (foot ? foot.y - h - 12 : vh - h - 16) : (head ? head.y + head.h + 10 : 10);
-    // Низкий экран (телефон в ландшафте): цель посередине по высоте, ни сверху, ни снизу
-    // её не обойти — уводим плашку вбок, на сторону подальше от цели, на высоту цели
-    if (target && hit(top)) {
-      const w = el.offsetWidth;
-      const left = target.x + target.w / 2 > vw / 2 ? target.x - w - 18 : target.x + target.w + 18;
-      if (left >= 8 && left + w <= vw - 8) {
-        el.style.left = `${Math.round(left)}px`;
-        el.style.transform = 'none';
-        const lo = head ? head.y + head.h + 10 : safeInset('top') + 10;
-        const hi = (foot ? foot.y - 12 : vh - 16) - h;
-        top = Math.min(Math.max(target.y + target.h / 2 - h / 2, lo), Math.max(lo, hi));
+    const omens = box('[data-shop="omens"]');
+    const items = box('[data-shop="items"]');
+    const twoColShop = !!(box('.shop') && omens && items && items.x > omens.x + omens.w - 20);
+    if (twoColShop) {
+      const owned = box('.shop-owned');
+      const btns = unionBox('.shop-actions .btn') ?? foot;
+      const goodsBottom = Math.max(omens.y + omens.h, items.y + items.h);
+      const safeBot = vh - safeInset('bottom') - 6;
+      let placed = false;
+      // 1) Свободное пространство слева от кнопок Обсерватории (ПК / Пикабу — не закрывает ни полки, ни Знамения)
+      const leftBase = Math.max(14, omens.x);
+      if (btns && btns.x - leftBase - 18 >= 260) {
+        const wSide = Math.min(360, btns.x - leftBase - 18);
+        el.style.width = `${Math.round(wSide)}px`;
+        const hSide = el.offsetHeight;
+        const leftSide = Math.max(leftBase, btns.x - wSide - 18);
+        const minTop = (owned ? owned.y + owned.h : goodsBottom) + 6;
+        const maxTop = safeBot - hSide;
+        const candTop = Math.min(Math.max(goodsBottom + 8, minTop), Math.max(goodsBottom + 8, maxTop));
+        if (
+          candTop + hSide <= safeBot
+          && !overlaps(leftSide, candTop, wSide, hSide, omens)
+          && !overlaps(leftSide, candTop, wSide, hSide, items)
+          && !overlaps(leftSide, candTop, wSide, hSide, btns)
+          && !overlaps(leftSide, candTop, wSide, hSide, target)
+        ) {
+          el.style.left = `${Math.round(leftSide)}px`;
+          el.style.transform = 'none';
+          top = candTop;
+          placed = true;
+        }
+      }
+      const wWide = Math.min(480, vw - 24);
+      if (!placed) {
+        el.style.width = `${Math.round(wWide)}px`;
+        const hWide = el.offsetHeight;
+        const belowFoot = btns ? btns.y + btns.h + 10 : vh;
+        // 2) Под нижней панелью кнопок, если помещается над нижним краем
+        if (btns && belowFoot + hWide <= safeBot) {
+          el.style.left = `${Math.round((vw - wWide) / 2)}px`;
+          el.style.transform = 'none';
+          top = belowFoot;
+          placed = true;
+        }
+        // 3) В зазоре между верхними полками товаров и кнопками (ландшафт телефона)
+        if (!placed && btns && btns.y - goodsBottom >= hWide + 8) {
+          el.style.left = `${Math.round((vw - wWide) / 2)}px`;
+          el.style.transform = 'none';
+          top = Math.round((goodsBottom + btns.y - hWide) / 2);
+          placed = true;
+        }
+      }
+      if (!placed) {
+        el.style.width = '';
+        top = foot ? foot.y - el.offsetHeight - 12 : Math.max(safeInset('top') + 10, goodsBottom + 8);
+      }
+    } else {
+      // В Обсерватории сверху товары — плашка сначала пробует место над кнопками
+      const low = step !== 'shop' && !!target && target.y + target.h / 2 > vh / 2;
+      top = low ? (head ? head.y + head.h + 10 : safeInset('top') + 10) : (foot ? foot.y - h - 12 : vh - h - 16 - safeInset('bottom'));
+      if (hit(top)) top = low ? (foot ? foot.y - h - 12 : vh - h - 16) : (head ? head.y + head.h + 10 : 10);
+      // Низкий экран (телефон в ландшафте на карте главы): цель посередине, уводим плашку вбок
+      if (target && hit(top)) {
+        const w = el.offsetWidth;
+        const left = target.x + target.w / 2 > vw / 2 ? target.x - w - 18 : target.x + target.w + 18;
+        if (left >= 8 && left + w <= vw - 8) {
+          el.style.left = `${Math.round(left)}px`;
+          el.style.transform = 'none';
+          const lo = head ? head.y + head.h + 10 : safeInset('top') + 10;
+          const hi = (foot ? foot.y - 12 : vh - 16) - h;
+          top = Math.min(Math.max(target.y + target.h / 2 - h / 2, lo), Math.max(lo, hi));
+        }
       }
     }
   }
