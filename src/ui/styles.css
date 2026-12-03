@@ -3951,7 +3951,8 @@ body.landscape .sky-hero p { margin: 0; max-width: 32ch; font-size: 13.5px; colo
 .trophy-scene { position: fixed; inset: 0 0 auto; height: var(--app-h, 100%); pointer-events: auto; }
 .ts-veil { position: absolute; inset: 0; background: radial-gradient(70% 55% at 50% 45%, rgb(8 7 26 / 0.82), rgb(5 6 26 / 0.94)), linear-gradient(180deg, transparent 60%, rgb(5 6 26 / 0.9)); opacity: 0; transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1); }
 .ts-veil.on { opacity: 1; }
-body.trophy-yield .actions { opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
+body.trophy-yield .actions { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s ease; }
+body.trophy-yield .actions * { pointer-events: none !important; }
 .ts-field { position: absolute; display: grid; place-items: center; }
 .ts-field.center { inset: 0 16px 140px; }
 .ts-medal { position: relative; display: grid; place-items: center; perspective: 700px; }
