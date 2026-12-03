@@ -122,7 +122,7 @@ export function coach(app: App, step: TutorialStep, cell?: number): void {
     return;
   }
   // Тост или баннер открытия (достижение, созвездие, миф): плашка ждёт своей очереди, чтобы глаза не разбегались
-  const bannerBusy = !!document.querySelector('#ui .toast:not(.out), #ui .discovery:not(.out)') || hasPendingInfoToast();
+  const bannerBusy = !!document.querySelector('#ui .toast, #ui .discovery') || hasPendingInfoToast();
   if (!current && bannerBusy) {
     if (!queue.includes(step)) queue.push(step);
     clearTimeout(waitToast);
