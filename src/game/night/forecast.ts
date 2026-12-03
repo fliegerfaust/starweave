@@ -104,7 +104,7 @@ export class Forecast {
     this.scene.cells.forEach((state, cell) => {
       const closes = closingLines(lines, n.grid, n.sealed, cell).length;
       state.closes = closes;
-      const shown = closes > 0 && !this.off && !this.mythCells.has(cell);
+      const shown = n.result === 'playing' && closes > 0 && !this.off && !this.mythCells.has(cell);
       void this.scene.svc.tweens.to(state, { closesAnim: shown ? 1 : 0 }, { duration: 0.3 });
     });
     this.refreshForecast();
