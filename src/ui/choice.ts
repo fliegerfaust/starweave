@@ -7,6 +7,7 @@ import type { App } from '@/game/app';
 import { named, t } from '@/i18n';
 import { bonusLine } from './bonus';
 import { canvasImg, dpr, h } from './dom';
+import { mentorPortrait } from './mentor';
 import { lightButton, sceneRibbon, sceneWindow } from './scene-window';
 import { omenTooltip } from './hud';
 import { attachTooltip, button, hideTooltip, withCoin, type ModalHandle } from './widgets';
@@ -27,11 +28,16 @@ interface OptionView {
   bonus: string;
 }
 
-/** Выборы строками — пакет; дар ночи, Комета и Телескоп — свои сцены. */
-type RowChoice = Extract<Choice, { kind: 'pack' }>;
+/** Выборы строками — пакет и стартовое Знамение онбординга; дар ночи, Комета и Телескоп — свои сцены. */
+type RowChoice = Extract<Choice, { kind: 'pack' | 'starterOmen' }>;
 
 /** Как показать вариант выбора каждого вида: новый вид без вида — ошибка типов. */
 const OPTION_VIEWS: { [K in RowChoice['kind']]: (run: RunState, choice: Extract<RowChoice, { kind: K }>, id: string) => OptionView } = {
+  starterOmen(_run, _choice, id) {
+    const def = omenDef(id);
+    const { name, desc } = named('omen', id, def.vars?.(def.initialData?.() ?? {}) ?? {});
+    return { icon: canvasImg(omenSigil(id, 48, dpr()), 48), name, level: null, bonus: desc };
+  },
   pack(run, choice, id) {
     if (choice.pack === 'omen') {
       const def = omenDef(id);
@@ -57,6 +63,8 @@ const OPTION_VIEWS: { [K in RowChoice['kind']]: (run: RunState, choice: Extract<
 /** Заголовок сцены: что за выбор и «одно из N». */
 function ribbon(choice: RowChoice): [string, string] {
   switch (choice.kind) {
+    case 'starterOmen':
+      return [t('shop.starterTitle'), t('shop.starterSub')];
     case 'pack':
       return [t('shop.packTitle'), `${named('pack', choice.pack).name} · ${t('shop.oneOfThree')}`];
   }
@@ -64,16 +72,17 @@ function ribbon(choice: RowChoice): [string, string] {
 
 /**
  * Сцена «Выбери одно» (TD.7): текущий выбор из очереди `run.pending` — варианты строками,
- * взять один или пропустить. Одна сцена для пакета, а в 0.7 — для трофея, Кометы и
- * пророчества; дар ночи — веером в `ui/gift.ts`. `null` — выбирать нечего.
+ * взять один или пропустить. Одна сцена для пакета, стартового Знамения (ONB.3) и др.;
+ * дар ночи — веером в `ui/gift.ts`. `null` — выбирать нечего.
  */
 export function showChoice(app: App, run: RunState, handlers: ChoiceHandlers): ModalHandle | null {
   const choice = currentChoice(run);
-  if (!choice || choice.kind !== 'pack') return null;
+  if (!choice || (choice.kind !== 'pack' && choice.kind !== 'starterOmen')) return null;
   app.svc.audio.ignite(1);
   let handle: ModalHandle | null = null;
+  const mandatory = choice.kind === 'starterOmen';
   // Ряд Знамений полон: вариант берётся заменой своего (OB) — касанием своего Знамения в ряду внизу
-  const full = !canTakeChoice(run) && choice.pack === 'omen';
+  const full = !canTakeChoice(run) && (choice.kind === 'starterOmen' || choice.pack === 'omen');
   const view = OPTION_VIEWS[choice.kind] as (run: RunState, choice: RowChoice, id: string) => OptionView;
   let picked: number | null = null;
   const strip = full ? h('div.give-strip') : null;
@@ -146,15 +155,24 @@ export function showChoice(app: App, run: RunState, handlers: ChoiceHandlers): M
   });
   paintStrip();
   const [title, sub] = ribbon(choice);
+  const mentorIntro = mandatory
+    ? h('div.starter-mentor', null, h('div.mentor-say', null, [
+        mentorPortrait(44),
+        h('div.mentor-line', null, [h('div.mentor-name', null, t('mentor.name')), h('p.starter-mentor-say', null, t('shop.starterSay'))]),
+      ]))
+    : null;
   handle = sceneWindow({
-    className: 'pack-scene',
+    className: mandatory ? 'pack-scene starter-scene' : 'pack-scene',
     label: title,
-    mid: [sceneRibbon(title, sub), h('div.ware-list', null, rows)],
+    mid: [sceneRibbon(title, sub), mentorIntro, h('div.ware-list', null, rows)],
     // Свой ряд — в нижней панели сцены: виден всегда, даже на низком экране, где список прокручивается
-    acts: [strip, h('div.scene-lights', null, lightButton('again', t('shop.skip'), () => {
-      handle?.close();
-      handlers.skip();
-    }, true))],
+    acts: mandatory
+      ? [strip]
+      : [strip, h('div.scene-lights', null, lightButton('again', t('shop.skip'), () => {
+          handle?.close();
+          handlers.skip();
+        }, true))],
   });
+  if (mandatory) handle.el.querySelector<HTMLElement>('.take')?.focus({ preventScroll: true });
   return handle;
 }

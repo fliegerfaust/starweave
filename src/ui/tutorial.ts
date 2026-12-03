@@ -5,7 +5,21 @@ import { h } from './dom';
 import { withMentor } from './mentor';
 import { actionText } from './rich';
 
-export type TutorialStep = 'place' | 'fillLine' | 'combos' | 'cross' | 'target' | 'burn' | 'shop' | 'boss' | 'routes';
+export type TutorialStep =
+  | 'place'
+  | 'fillLine'
+  | 'combos'
+  | 'cross'
+  | 'target'
+  | 'burn'
+  | 'shop'
+  | 'shopSimple'
+  | 'shopSimpleLook'
+  | 'boss'
+  | 'routes'
+  | 'onbRow'
+  | 'onbPrepCross'
+  | 'onbCross';
 
 const queue: TutorialStep[] = [];
 let current: HTMLElement | null = null;
@@ -35,8 +49,10 @@ export interface CoachDock {
   boardBottom: number;
   board: Box;
   hand: Box;
+  cellRect?: (cell: number) => Box | null;
 }
 let dock: (() => CoachDock | null) | null = null;
+let coachCell: number | null = null;
 
 /** Экран ночи сообщает, где рука и небо; без него — Обсерватория и карта главы. */
 export function setCoachDock(fn: (() => CoachDock | null) | null): void {
@@ -73,8 +89,13 @@ function targetOf(step: TutorialStep): Box | null {
     case 'combos': return box('.hud .icon-btn.q');
     case 'burn': return box('.burn-btn');
     case 'shop': return box('.owned-omens');
+    case 'shopSimple':
+    case 'shopSimpleLook': return box('[data-shop="omens"] .ware-list') ?? box('[data-shop="omens"]');
     case 'boss': return box('.map-node.eclipse .map-star') ?? box('.map-node.eclipse');
     case 'routes': return unionBox('.sm-star.open');
+    case 'onbRow':
+    case 'onbPrepCross':
+    case 'onbCross': return d?.cellRect?.(coachCell ?? (step === 'onbCross' ? 3 : 15)) ?? d?.board ?? null;
   }
 }
 
@@ -84,10 +105,14 @@ function targetOf(step: TutorialStep): Box | null {
  * Экран не затемняется, плашка цель не закрывает. Один раз за всё время, в первых забегах.
  * Пока открыто окно, подсказки не показываются: окно важнее.
  */
-export function coach(app: App, step: TutorialStep): void {
-  // Развилки (ON.1) открываются на 3-й главе — подсказка о них не только для первых забегов
-  const firstRuns = step !== 'routes';
-  if (app.run?.tutorial || (firstRuns && (app.profile.tutorialFinished || app.profile.runs >= 3)) || app.profile.tutorial.includes(step) || current?.dataset.step === step) return;
+export function coach(app: App, step: TutorialStep, cell?: number): void {
+  // Развилки (ON.1) открываются позже; онбординг-шаги и 1-я Обсерватория управляются своими экранами
+  const isOnb = step.startsWith('onb');
+  const firstRuns = step !== 'routes' && step !== 'shopSimple' && step !== 'shopSimpleLook' && !isOnb;
+  if (app.run?.tutorial || (firstRuns && (app.profile.tutorialFinished || app.profile.runs >= 3)) || (!isOnb && app.profile.tutorial.includes(step))) return;
+  if (current?.dataset.step === step && (!isOnb || cell === undefined || cell === coachCell)) return;
+  if (cell !== undefined) coachCell = cell;
+  if (isOnb && current) dismissCoach();
   coachApp = app;
   // Окно поверх экрана: подсказка подождёт его закрытия. Раньше она терялась — в Обсерватории
   // её прятало закрывающееся окно итогов и следом дар ночи, и видна она была только со 2-го захода
@@ -250,7 +275,29 @@ export function dropCoach(...steps: TutorialStep[]): void {
   for (const s of steps) {
     const i = queue.indexOf(s);
     if (i >= 0) queue.splice(i, 1);
+    const d = deferred.indexOf(s);
+    if (d >= 0) deferred.splice(d, 1);
   }
+}
+
+/** Автоматически закрыть текущую подсказку после действия игрока (ONB.3). */
+export function dismissCoach(...steps: TutorialStep[]): void {
+  if (steps.length) dropCoach(...steps);
+  if (!current) return;
+  const active = current.dataset.step as TutorialStep;
+  if (steps.length && !steps.includes(active)) return;
+  if (coachApp && !active.startsWith('onb') && !coachApp.profile.tutorial.includes(active)) {
+    coachApp.profile.tutorial.push(active);
+    saveProfile(coachApp.profile);
+  }
+  const parts = [current, ring, thread];
+  parts.forEach((p) => p?.classList.add('out'));
+  setTimeout(() => parts.forEach((p) => p?.remove()), 200);
+  current = null;
+  ring = null;
+  thread = null;
+  const next = queue.shift();
+  if (next && coachApp) setTimeout(() => coach(coachApp!, next), 250);
 }
 
 // Открылось окно — плашку убираем, чтобы она не висела поверх него, и показываем её снова,
