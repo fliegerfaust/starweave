@@ -66,6 +66,7 @@ export class NightScreen implements Screen {
         },
         wide: this.app.features.wideDesktop,
         flare: this.app.features.brightFlare,
+        sparks: !!this.run.onboarding || p.runs < 3,
       });
       this.scene.build();
       const scene = this.scene;

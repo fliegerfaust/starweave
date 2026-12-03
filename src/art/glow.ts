@@ -85,3 +85,20 @@ export function tutorialRing(w: number, h: number, r: number, dpr: number): Halo
     ctx.stroke();
   });
 }
+
+/** Мягкое внутреннее свечение «Умной искры» для пустой клетки (кэшируется без shadowBlur в кадре). */
+export function sparkHalo(color: string, w: number, h: number, dpr: number): Halo {
+  const blur = Math.max(8, Math.round(w * 0.14));
+  return halo(`spark|${color}|${Math.round(w)}|${Math.round(h)}|${dpr}`, w, h, blur, dpr, (ctx) => {
+    const pad = w * 0.06;
+    const rw = Math.max(4, w - pad * 2);
+    const rh = Math.max(4, h - pad * 2);
+    const r = w * 0.07;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = blur;
+    roundRect(ctx, pad, pad, rw, rh, r);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  });
+}
