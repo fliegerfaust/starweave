@@ -1,4 +1,5 @@
 import { BANISH_SERVICE_PRICE, CHART_PRICE, PACK_OPTIONS, PACK_PRICE, RARITY_WEIGHT, REROLL_BASE, SHOP_ITEM_SLOTS, SHOP_OMEN_SLOTS, SHOP_PACK_SLOTS } from './content/balance';
+import { EARLY_SHOP_OMENS, STARTER_SYNERGY } from './content/onboarding';
 import { resonanceOf } from './content/resonance';
 import { OMEN_LIST, omenDef } from './content/omens';
 import { MIN_DECK_SIZE, RITUAL_LIST, ritualDef } from './content/rituals';
@@ -14,15 +15,23 @@ import { COMBO_IDS, type Card, type ComboId, type PackKind, type RunState, type 
 const RESONANCE_CALL = 3;
 const calls = (run: RunState, id: string) => run.unlocks.resonance && run.omens.some((o) => !!resonanceOf(o.id, id));
 
-function rollOmens(run: RunState, count: number, exclude: Set<string>): ShopItem[] {
+function rollOmens(run: RunState, count: number, exclude: Set<string>, initial = false): ShopItem[] {
   const items: ShopItem[] = [];
   const noInterest = !!run.onboarding && run.ante === 1;
+  const starterSyn = initial && isOnboardingShop(run)
+    ? run.omens.map((o) => STARTER_SYNERGY[o.id]).find((s) => !!s) ?? null
+    : null;
   for (let i = 0; i < count; i++) {
-    const pool = OMEN_LIST.filter(
+    const eligible = OMEN_LIST.filter(
       (o) => run.unlocks.omens.includes(o.id) && (!o.myths || run.unlocks.myths) && !o.pair && !exclude.has(o.id) && !(noInterest && o.id === 'miser'),
     );
+    const early = noInterest ? eligible.filter((o) => EARLY_SHOP_OMENS.includes(o.id)) : [];
+    const pool = early.length ? early : eligible;
     if (!pool.length) break;
-    const def = weightedPick(run.rng, pool, (o) => RARITY_WEIGHT[o.rarity] * (calls(run, o.id) ? RESONANCE_CALL : 1));
+    const synPool = i === 0 && starterSyn ? pool.filter((o) => starterSyn.includes(o.id)) : [];
+    const def = synPool.length
+      ? pick(run.rng, synPool)
+      : weightedPick(run.rng, pool, (o) => RARITY_WEIGHT[o.rarity] * (calls(run, o.id) ? RESONANCE_CALL : 1));
     exclude.add(def.id);
     items.push({ kind: 'omen', omenId: def.id, price: stakePrice(run, def.price), sold: false });
   }
@@ -95,7 +104,7 @@ function rollPacks(run: RunState, count: number): ShopItem[] {
 export function generateShop(run: RunState): ShopState {
   const owned = new Set(run.omens.map((o) => o.id));
   return {
-    omens: rollOmens(run, SHOP_OMEN_SLOTS, owned),
+    omens: rollOmens(run, SHOP_OMEN_SLOTS, owned, true),
     items: rollItems(run, SHOP_ITEM_SLOTS),
     packs: isFirstChapter(run) ? [] : rollPacks(run, SHOP_PACK_SLOTS),
     rerollCost: REROLL_BASE,

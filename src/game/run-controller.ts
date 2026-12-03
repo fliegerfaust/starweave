@@ -151,6 +151,19 @@ export class RunController {
     this.doBeginNight();
   }
 
+  /** Запустить бесшовный онбординг (ONB.5): Ночь 1 -> Первое Знамение -> Ночь 2 -> 1-я лавка. */
+  startOnboarding(): void {
+    clearCoach();
+    this.tutorial?.stop();
+    this.tutorial = null;
+    document.querySelectorAll('.modal-backdrop').forEach((el) => el.remove());
+    this.app.profile.tutorialDone = true;
+    this.app.profile.tutorial = this.app.profile.tutorial.filter((s) => !['shop', 'shopSimple', 'shopSimpleLook', 'burn'].includes(s));
+    this.persistProfile();
+    this.startRun('classic', false, 0, undefined, { onboarding: true });
+    this.doBeginNight();
+  }
+
   /** Обучение первого запуска — одна ночь: Обсерваторию потом объяснит подсказка. */
   private get shortTutorial(): boolean {
     return this.tutorialSource === 'auto';
