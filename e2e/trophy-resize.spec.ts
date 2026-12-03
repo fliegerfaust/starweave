@@ -40,3 +40,30 @@ test('Сцена трофея переживает смену размера: б
   await page.waitForSelector('.shop', { timeout: 8000 });
   expect(errors).toEqual([]);
 });
+
+test('ONB.7: клик по левой и правой частям «Приручить» не перехватывает невидимая «Колода»', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 384, height: 700 });
+  await page.goto('/?trophy');
+  await page.locator('.scene-window .btn, .scene .btn').first().click();
+  await page.waitForSelector('.ts-card[data-k="trophy"]');
+  await page.waitForTimeout(3500);
+
+  await page.locator('.ts-card[data-k="trophy"]').click();
+  const box = (await page.locator('.ts-go').boundingBox())!;
+  expect(box).not.toBeNull();
+
+  const hits = await page.evaluate(({ x, y, w, h }) => {
+    const left = document.elementFromPoint(x + w * 0.25, y + h * 0.5)?.closest('button')?.className ?? '';
+    const right = document.elementFromPoint(x + w * 0.75, y + h * 0.5)?.closest('button')?.className ?? '';
+    return { left, right };
+  }, { x: box.x, y: box.y, w: box.width, h: box.height });
+  expect(hits.left).toContain('ts-go');
+  expect(hits.right).toContain('ts-go');
+
+  await page.locator('.ts-go').click({ position: { x: Math.round(box.width * 0.25), y: Math.round(box.height * 0.5) } });
+  expect(await page.locator('.deck-grid').count()).toBe(0);
+  await page.waitForSelector('.shop', { timeout: 8000 });
+  expect(errors).toEqual([]);
+});
