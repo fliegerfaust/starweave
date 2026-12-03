@@ -18,7 +18,7 @@ export async function shareText(text: string, url?: string): Promise<void> {
     }
   }
   const full = url ? `${text}\n${url}` : text;
-  if (await copyText(full)) toast(t('over.copied'));
+  if (await copyText(full)) toast(t('over.copied'), 'info', undefined, { immediate: true });
   else showCopyBox(full);
 }
 
