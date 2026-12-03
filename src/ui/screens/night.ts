@@ -3,7 +3,7 @@ import { assertNever } from '@/core/errors';
 import { canDoubleReward, canRevive } from '@/core/run';
 import { canExtraBurn } from '@/core/night';
 import { misorderedOmens } from '@/core/omen-order';
-import type { GameEvent, NightState, RunState } from '@/core/types';
+import { COMBO_IDS, type GameEvent, type NightState, type RunState } from '@/core/types';
 import type { App, Screen } from '@/game/app';
 import { NightScene } from '@/game/night/scene';
 import { challengeOf, challengeScore, compareToChallenge, encodeChallenge } from '@/game/challenge';
@@ -276,26 +276,36 @@ export class NightScreen implements Screen {
     const found = this.app.runs.takeDiscovery();
     if (!found) return;
     const p = this.app.profile;
-    const banners: Parameters<typeof announceDiscovery>[0] = [];
     for (const id of found.combos) {
       const count = p.combosFound!.length - found.combos.length + found.combos.indexOf(id) + 1;
-      banners.push({ kind: 'combo', id, count });
       track('combo_found', { combo: id, count, ante: this.run.ante, ...(this.app.runs.tutorial ? { tutorial: true } : {}) });
     }
     for (const id of found.myths) {
       const count = (p.mythsFound?.length ?? 0) - found.myths.length + found.myths.indexOf(id) + 1;
-      banners.push({ kind: 'myth', id, count });
       track('myth_found', { myth: id, count, ante: this.run.ante });
     }
     if (found.cross) {
-      banners.push({ kind: 'cross' });
       track('combo_found', { combo: 'cross', count: p.combosFound!.length, ante: this.run.ante, ...(this.app.runs.tutorial ? { tutorial: true } : {}) });
     }
-    announceDiscovery(banners, () => this.app.svc.audio.win(), (focus, done) => {
-      track('collection_hook', { from: 'banner', kind: 'myth', n: 1 });
-      showCollection(this.app.profile, focus, done);
-    });
-    const completed = banners.some((b) => b.kind === 'combo' && b.count === COLLECTIBLE_COMBOS.length);
+    // Не больше одного баннера за ход: в 1-й ночи онбординга показываем только первый Крест (без цепочки из 2–3 плашек)
+    const banners: Parameters<typeof announceDiscovery>[0] = [];
+    if (this.run.night?.onboarding) {
+      if (found.cross) banners.push({ kind: 'cross' });
+    } else if (found.myths.length) {
+      banners.push({ kind: 'myth', id: found.myths[0]!, count: p.mythsFound?.length ?? 1 });
+    } else if (found.cross) {
+      banners.push({ kind: 'cross' });
+    } else if (found.combos.length) {
+      const best = [...found.combos].sort((a, b) => COMBO_IDS.indexOf(b) - COMBO_IDS.indexOf(a))[0]!;
+      banners.push({ kind: 'combo', id: best, count: p.combosFound!.length });
+    }
+    if (banners.length) {
+      announceDiscovery(banners, () => this.app.svc.audio.win(), (focus, done) => {
+        track('collection_hook', { from: 'banner', kind: 'myth', n: 1 });
+        showCollection(this.app.profile, focus, done);
+      });
+    }
+    const completed = found.combos.length > 0 && p.combosFound!.length === COLLECTIBLE_COMBOS.length;
     if (completed) toast(t('discovery.all'));
   }
 
