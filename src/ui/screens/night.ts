@@ -3,7 +3,7 @@ import { assertNever } from '@/core/errors';
 import { canDoubleReward, canRevive } from '@/core/run';
 import { canExtraBurn } from '@/core/night';
 import { misorderedOmens } from '@/core/omen-order';
-import type { GameEvent, RunState } from '@/core/types';
+import type { GameEvent, NightState, RunState } from '@/core/types';
 import type { App, Screen } from '@/game/app';
 import { NightScene } from '@/game/night/scene';
 import { challengeOf, challengeScore, compareToChallenge, encodeChallenge } from '@/game/challenge';
@@ -31,11 +31,24 @@ import { uiOverRaysSpark } from '../ui-fx';
 import { hasJourney, journeyCard } from '../journey';
 import { chapterChain, lightButton, sceneRibbon, sceneRows, sceneTally, sceneWindow, statsTable } from '../scene-window';
 
+/** Подсказка подготовки к Кресту в 1-й ночи: только если в правом столбце 2 карты и соседний ряд ждёт 1 карту в угол. */
+function onboardingPrepCell(n: NightState): number {
+  const empty = (c: number) => !n.grid[c] && !n.sealed[c];
+  const colFilled = [3, 7, 11, 15].filter((c) => !!n.grid[c] && !n.sealed[c]).length;
+  if (colFilled !== 2) return -1;
+  if ([0, 1, 2].every((c) => !!n.grid[c]) && empty(3)) return [15, 11, 7].find(empty) ?? -1;
+  if ([12, 13, 14].every((c) => !!n.grid[c]) && empty(15)) return [3, 7, 11].find(empty) ?? -1;
+  return -1;
+}
+
 /** Ночь: HUD + сцена на канвасе + оверлеи награды и конца забега. */
 export class NightScreen implements Screen {
   private hud!: Hud;
   private scene: NightScene | null = null;
   private overlay: ModalHandle | null = null;
+  private onbCrossDone = false;
+  private onbPrepShown = false;
+  private onbCrossShown = false;
 
   constructor(
     private readonly app: App,
@@ -43,6 +56,9 @@ export class NightScreen implements Screen {
   ) {}
 
   mount(root: HTMLElement): void {
+    this.onbCrossDone = false;
+    this.onbPrepShown = false;
+    this.onbCrossShown = false;
     this.hud = new Hud({
       onMenu: () => this.pause(),
       onGuide: (focus) => this.guide(focus),
@@ -192,14 +208,29 @@ export class NightScreen implements Screen {
     this.discover();
     this.syncBonusBurn();
     const n = this.run.night;
+    const crossed = events.some((e) => e.t === 'ignite' && e.score.lines.length >= 2);
+    if (n?.onboarding && crossed) {
+      this.onbCrossDone = true;
+      if (!this.app.profile.tutorial.includes('cross')) {
+        this.app.profile.tutorial.push('cross');
+        this.app.runs.persistProfile();
+      }
+    }
     if (n && n.result === 'playing') {
       if (n.onboarding) {
         dismissCoach('onbRow', 'onbPrepCross', 'onbCross');
-        const crossIdx = this.scene?.cells.findIndex((c) => c.closes >= 2) ?? -1;
-        if (crossIdx >= 0) coach(this.app, 'onbCross', crossIdx);
-        else if (n.ignitions >= 1) {
-          const prepIdx = [3, 7, 11, 15].find((idx) => !n.grid[idx] && !n.sealed[idx]);
-          coach(this.app, 'onbPrepCross', prepIdx ?? 15);
+        if (!this.onbCrossDone) {
+          const crossIdx = this.scene?.cells.findIndex((c) => c.closes >= 2) ?? -1;
+          if (crossIdx >= 0 && !this.onbCrossShown) {
+            this.onbCrossShown = true;
+            coach(this.app, 'onbCross', crossIdx);
+          } else if (!this.onbPrepShown && !this.onbCrossShown && n.ignitions >= 1) {
+            const prepIdx = onboardingPrepCell(n);
+            if (prepIdx >= 0) {
+              this.onbPrepShown = true;
+              coach(this.app, 'onbPrepCross', prepIdx);
+            }
+          }
         }
       } else if (this.run.onboarding && this.run.ante === 1 && this.run.stats.nightsWon === 1) {
         if (events.some((e) => e.t === 'burn')) dismissCoach('burn');
