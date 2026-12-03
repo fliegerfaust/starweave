@@ -16,8 +16,11 @@ const calls = (run: RunState, id: string) => run.unlocks.resonance && run.omens.
 
 function rollOmens(run: RunState, count: number, exclude: Set<string>): ShopItem[] {
   const items: ShopItem[] = [];
+  const noInterest = !!run.onboarding && run.ante === 1;
   for (let i = 0; i < count; i++) {
-    const pool = OMEN_LIST.filter((o) => run.unlocks.omens.includes(o.id) && (!o.myths || run.unlocks.myths) && !o.pair && !exclude.has(o.id));
+    const pool = OMEN_LIST.filter(
+      (o) => run.unlocks.omens.includes(o.id) && (!o.myths || run.unlocks.myths) && !o.pair && !exclude.has(o.id) && !(noInterest && o.id === 'miser'),
+    );
     if (!pool.length) break;
     const def = weightedPick(run.rng, pool, (o) => RARITY_WEIGHT[o.rarity] * (calls(run, o.id) ? RESONANCE_CALL : 1));
     exclude.add(def.id);
@@ -51,6 +54,14 @@ function shopRituals(run: RunState) {
  */
 export function isFirstChapter(run: RunState): boolean {
   return run.ante <= 1 && !run.endless;
+}
+
+/**
+ * Первая Обсерватория новичка (онбординг, после 2-й ночи 1-й главы): без услуги «Убрать карту»
+ * и переброса за рекламу (ONB.1).
+ */
+export function isOnboardingShop(run: RunState): boolean {
+  return !!run.onboarding && run.ante === 1 && run.stats.nightsWon <= 2;
 }
 
 function rollItems(run: RunState, count: number): ShopItem[] {
@@ -273,7 +284,7 @@ export function applyRitual(run: RunState, ritualId: string, targetIds: number[]
 /** Цена услуги «Убрать карту» с учётом звёздности; null — сейчас недоступна. */
 export function banishServicePrice(run: RunState): number | null {
   const shop = run.shop;
-  if (!shop || shop.banishUsed || run.deck.length <= MIN_DECK_SIZE) return null;
+  if (!shop || shop.banishUsed || run.deck.length <= MIN_DECK_SIZE || isOnboardingShop(run)) return null;
   return stakePrice(run, BANISH_SERVICE_PRICE);
 }
 
@@ -309,7 +320,7 @@ export function reroll(run: RunState): void {
 /** Можно ли сделать бесплатный переброс лавки за ролик/билет (MN.2: 1 раз за главу, не в честном режиме). */
 export function canFreeReroll(run: RunState): boolean {
   const fair = run.daily || !!run.archive || !!run.challenge || !!run.tutorial;
-  return run.phase === 'shop' && !!run.shop && !run.pending.length && !fair && run.freeRerollAnte !== run.ante;
+  return run.phase === 'shop' && !!run.shop && !run.pending.length && !fair && !isOnboardingShop(run) && run.freeRerollAnte !== run.ante;
 }
 
 /** Бесплатный переброс витрины Обсерватории (не тратит золото и не растит цену платного). */

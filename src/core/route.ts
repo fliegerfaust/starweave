@@ -1,4 +1,5 @@
 import { BRIGHT_TARGET_SCALE, FINAL_ANTE, GENTLE_NIGHT } from './content/balance';
+import { ONBOARDING_NIGHT } from './content/onboarding';
 import { BOSS_LIST } from './content/bosses';
 import { ladderAt } from './content/pools';
 import { runNightReward, runNightTarget } from './content/stakes';
@@ -57,6 +58,7 @@ export interface NightPlan extends ChapterNode {
   target: number;
   reward: number;
   gentle: boolean;
+  onboarding: boolean;
 }
 
 type PlanInput = Pick<RunState, 'ante' | 'bosses'> & Partial<Pick<RunState, 'seed' | 'unlocks' | 'tutorial'>>;
@@ -189,12 +191,19 @@ export function planNight(run: RunState, node: ChapterNode): NightPlan {
   const rules = buildRules(run, node.bossId);
   let target = runNightTarget(run, node.kind, node.bossId);
   if (node.route === 'bright') target = Math.round(target * BRIGHT_TARGET_SCALE);
-  const gentle = !!run.gentle && run.ante === 1 && node.step === 1 && !node.bossId && node.route === 'night';
+  const onboarding = !!run.onboarding && run.ante === 1 && node.step === 1 && !node.bossId && node.route === 'night';
+  const gentle = !onboarding && !!run.gentle && run.ante === 1 && node.step === 1 && !node.bossId && node.route === 'night';
+  if (onboarding) {
+    rules.moves = ONBOARDING_NIGHT.moves;
+    rules.burns = ONBOARDING_NIGHT.burns;
+    target = ONBOARDING_NIGHT.target;
+    return { ...node, rules, target, reward: ONBOARDING_NIGHT.rewardGold, gentle: false, onboarding: true };
+  }
   if (gentle) {
     rules.moves = Math.min(rules.moves, GENTLE_NIGHT.moves);
     target = Math.min(target, GENTLE_NIGHT.target);
   }
-  return { ...node, rules, target, reward: runNightReward(run, node.kind), gentle };
+  return { ...node, rules, target, reward: runNightReward(run, node.kind), gentle, onboarding: false };
 }
 
 /** Где окажется игрок после этой ночи: следующий шаг главы или начало следующей. */
