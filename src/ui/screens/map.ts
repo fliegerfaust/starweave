@@ -1,5 +1,6 @@
 import { bossSigil } from '@/art/sigil';
 import { FINAL_ANTE } from '@/core/content/balance';
+import { currentChoice } from '@/core/choices';
 import { currentNode, isForked, nextStop, planNight, type NightPlan } from '@/core/route';
 import { SkyMap } from './sky-map';
 import { omenSlots } from '@/core/shop';
@@ -10,6 +11,7 @@ import { canvasImg, dpr, h } from '../dom';
 import { bossTooltip, omenMedal, omenTooltip } from '../hud';
 import { icon } from '../icons';
 import { ChartLayout, layoutMode, type Placed } from '../map-layout';
+import { showChoice } from '../choice';
 import { coach } from '../tutorial';
 import { attachTooltip, button } from '../widgets';
 import { markRunPrologue, runPathStrip, runPrologueDue, showRunPrologue } from '../run-path';
@@ -130,6 +132,17 @@ export class MapScreen implements Screen {
     this.resize.observe(path);
 
     if (!this.peek && currentNode(run).bossId) coach(this.app, 'boss');
+    // Незавершённый выбор «Первое Знамение» после перезагрузки/F5: сразу открыть окно выбора
+    if (!this.peek && currentChoice(run)?.kind === 'starterOmen') {
+      showChoice(this.app, run, {
+        take: (index, _id, close) => {
+          close();
+          this.app.runs.chooseStarterOmen(index);
+        },
+        skip: () => {},
+      });
+      return;
+    }
     // Пролог пути (GO.5): зачем идём — один раз в первых забегах, на первой карте главы
     if (!this.peek && total && runPrologueDue(this.app)) {
       markRunPrologue(this.app);

@@ -1,6 +1,6 @@
 import { CARD_ASPECT, CARD_PAD, cardBack, cardFace, suitEmblem } from '@/art/card';
-import { cardHalo, tutorialRing } from '@/art/glow';
-import { roundRect } from '@/art/glyphs';
+import { cardHalo, sparkHalo, tutorialRing } from '@/art/glow';
+import { roundRect, suitPath } from '@/art/glyphs';
 import { SUIT_COLORS } from '@/art/palette';
 import type { Card } from '@/core/types';
 import type { Entity } from '@/engine/ecs';
@@ -147,7 +147,11 @@ export class BoardView {
     const e = this.scene.world.create();
     const p = this.scene.layout.cells[index]!;
     const t = this.scene.world.add(e, Transform, transform(p.x, p.y, { alpha: 0 }));
-    const state: CellState = { entity: e, sealed, avail: 0, hover: 0, ignite: 0, igniteColor: '#f6c25b', closes: 0, closesAnim: 0, tut: 0, forecast: [], forecastPicked: false, forecastWeak: false, forecastCard: null };
+    const state: CellState = {
+      entity: e, sealed, avail: 0, hover: 0, ignite: 0, igniteColor: '#f6c25b',
+      closes: 0, closesAnim: 0, tut: 0, forecast: [], forecastPicked: false, forecastWeak: false, forecastCard: null,
+      spark: 0, sparkAnim: 0, sparkKind: 'none', sparkRank: 0, sparkSuit: null, sparkMatches: [],
+    };
     this.scene.world.add(e, Drawable, {
       layer: Layer.Board,
       z: 0,
@@ -185,7 +189,8 @@ export class BoardView {
     const wide = this.scene.layout.wide;
     ctx.fillStyle = `rgba(30,26,80,${(wide ? 0.42 : 0.28) + s.hover * 0.25})`;
     ctx.fill();
-    const pulse = 0.5 + 0.5 * Math.sin(time * 4);
+    const calm = this.scene.svc.world.res.reduceMotion || document.documentElement.classList.contains('calm');
+    const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(time * 4);
     const a = (wide ? 0.3 : 0.16) + s.avail * (0.22 + pulse * 0.18) + s.hover * 0.4;
     ctx.strokeStyle = `rgba(170,160,255,${a})`;
     ctx.lineWidth = 1 + s.hover;
@@ -197,7 +202,8 @@ export class BoardView {
     for (const [cx, cy] of [[x + 6, y + 6], [x + w - 6, y + 6], [x + 6, y + hgt - 6], [x + w - 6, y + hgt - 6]] as const) {
       ctx.fillRect(cx - 1, cy - 1, 2, 2);
     }
-    if (this.scene.input.focusedCell === this.scene.cells.indexOf(s)) {
+    const isFocused = this.scene.input.focusedCell === this.scene.cells.indexOf(s);
+    if (isFocused) {
       // Фокус клавиатуры: светлая рамка поверх клетки, отличная от наведения и обучения
       ctx.save();
       roundRect(ctx, x - 2, y - 2, w + 4, hgt + 4, r * 1.1);
@@ -218,6 +224,9 @@ export class BoardView {
       ctx.globalAlpha *= (0.6 + pulse * 0.4) * s.tut;
       ctx.drawImage(image, x - pad, y - pad, w + pad * 2, hgt + pad * 2);
       ctx.restore();
+    }
+    if (s.sparkAnim > 0.01 && s.closesAnim < 0.05) {
+      this.drawSpark(ctx, s, t.x, t.y, x, y, w, hgt, pulse, calm, t.alpha, isFocused);
     }
     if (s.closesAnim > 0.01) {
       // Клетка закроет линию: золотой контур; крест — ярче и с меткой
@@ -255,6 +264,94 @@ export class BoardView {
       ctx.stroke();
       ctx.restore();
     }
+  }
+
+  /**
+   * «Умная искра» (ONB.2): мягкий сигнал о том, что карта сложится с 1–2 картами линии.
+   * Визуально тише готового прогноза, кодируется формой (не только цветом) и уважает `calm`.
+   */
+  private drawSpark(
+    ctx: CanvasRenderingContext2D,
+    s: CellState,
+    cx: number,
+    cy: number,
+    x: number,
+    y: number,
+    w: number,
+    hgt: number,
+    pulse: number,
+    calm: boolean,
+    cellAlpha: number,
+    isFocused: boolean,
+  ): void {
+    const color = s.sparkKind === 'suit' && s.sparkSuit ? SUIT_COLORS[s.sparkSuit].main : '#f6c25b';
+    const dpr = this.scene.svc.renderer.dpr;
+    const { image, pad } = sparkHalo(color, w, hgt, dpr);
+    const beat = calm ? 0.52 : 0.36 + pulse * 0.24;
+    ctx.save();
+    ctx.globalAlpha = cellAlpha * s.sparkAnim * beat;
+    ctx.drawImage(image, x - pad, y - pad, w + pad * 2, hgt + pad * 2);
+
+    ctx.globalAlpha = cellAlpha * s.sparkAnim * (s.hover > 0.1 || isFocused ? 0.85 : 0.62);
+    if (s.sparkKind === 'rank') {
+      const fs = Math.max(12, Math.round(w * 0.24));
+      ctx.font = `700 ${fs}px Manrope, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = 'rgba(8,6,24,0.75)';
+      const label = `=${s.sparkRank}`;
+      ctx.strokeText(label, cx, cy);
+      ctx.fillStyle = '#ffe6a8';
+      ctx.fillText(label, cx, cy);
+    } else if (s.sparkKind === 'suit' && s.sparkSuit) {
+      const r = Math.max(8, w * 0.2);
+      suitPath(ctx, s.sparkSuit, cx, cy, r);
+      ctx.fillStyle = SUIT_COLORS[s.sparkSuit].light;
+      ctx.globalAlpha *= 0.45;
+      ctx.fill();
+      ctx.globalAlpha = cellAlpha * s.sparkAnim * (s.hover > 0.1 || isFocused ? 0.85 : 0.62);
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = SUIT_COLORS[s.sparkSuit].light;
+      ctx.stroke();
+    } else if (s.sparkKind === 'straight') {
+      // Восходящая лесенка линиями (без Unicode, чтобы не плыла на Android/Telegram)
+      const sz = Math.max(10, w * 0.22);
+      const x0 = cx - sz * 0.55;
+      const y0 = cy + sz * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x0 + sz * 0.38, y0);
+      ctx.lineTo(x0 + sz * 0.38, y0 - sz * 0.4);
+      ctx.lineTo(x0 + sz * 0.76, y0 - sz * 0.4);
+      ctx.lineTo(x0 + sz * 0.76, y0 - sz * 0.8);
+      ctx.lineTo(x0 + sz * 1.1, y0 - sz * 0.8);
+      ctx.moveTo(x0 + sz * 0.9, y0 - sz * 1.0);
+      ctx.lineTo(x0 + sz * 1.12, y0 - sz * 0.8);
+      ctx.lineTo(x0 + sz * 0.9, y0 - sz * 0.6);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#ffe6a8';
+      ctx.stroke();
+    }
+
+    if ((s.hover > 0.1 || isFocused) && s.sparkMatches.length > 0) {
+      ctx.globalAlpha = cellAlpha * s.sparkAnim * 0.42;
+      ctx.strokeStyle = s.sparkKind === 'suit' && s.sparkSuit ? SUIT_COLORS[s.sparkSuit].light : '#ffe6a8';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([3, 5]);
+      for (const mc of s.sparkMatches) {
+        const target = this.scene.layout.cells[mc];
+        if (!target) continue;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(target.x, target.y);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
   }
 
   /** Окно сменило размер: клетки и карты встают на новые места без анимации. */

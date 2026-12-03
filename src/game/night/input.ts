@@ -204,8 +204,11 @@ export class SceneInput {
       } else if (!this.canPlaceAt(this.kbCell)) this.deny();
       else void this.scene.place(this.scene.selected, this.kbCell);
     } else if (e.key === 'b' || e.key === 'B' || e.key === 'и' || e.key === 'И' || e.key === 'Delete') {
-      if (this.scene.selected !== null && this.canBurnCard(this.scene.hand[this.scene.selected]!)) void this.scene.burnSelected();
-      else this.deny();
+      if (this.scene.night.rules.burns > 0 && !this.scene.night.onboarding && this.scene.selected !== null && this.canBurnCard(this.scene.hand[this.scene.selected]!)) {
+        void this.scene.burnSelected();
+      } else if (this.scene.night.rules.burns > 0 && !this.scene.night.onboarding) {
+        this.deny();
+      }
     } else if (e.key === 'Escape') {
       if (this.scene.selected !== null) this.scene.select(null);
       else handled = false;

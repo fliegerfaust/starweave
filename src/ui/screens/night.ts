@@ -17,9 +17,10 @@ import { track } from '@/analytics';
 import { named, num, t } from '@/i18n';
 import { h } from '../dom';
 import { Hud } from '../hud';
+import { showChoice } from '../choice';
 import { showTrophyScene } from '../trophy-scene';
 import { announceDiscovery, clearDiscovery, whenDiscoveryDone } from '../discovery';
-import { clearCoach, coach, dropCoach, setCoachDock } from '../tutorial';
+import { clearCoach, coach, dismissCoach, dropCoach, setCoachDock } from '../tutorial';
 import { button, confirmDialog, modal, toast, type ModalHandle, withCoin } from '../widgets';
 import { shareText } from '../share';
 import { showCollection, showCombos, showDeck, showHelp, showSettings } from './common';
@@ -52,7 +53,9 @@ export class NightScreen implements Screen {
     this.hud.sync(this.run);
     // Новичку «?» мягко пульсирует, пока он её не нажмёт: там все созвездия
     const p = this.app.profile;
-    this.hud.setGuideAttention(!this.run.tutorial && p.runs < 3 && !p.tutorial.includes('guideSeen'));
+    const onbFirst = !!this.run.night?.onboarding;
+    this.hud.setGuideAttention(!this.run.tutorial && !onbFirst && p.runs < 3 && !p.tutorial.includes('guideSeen'));
+    this.hud.setOnboardingMode(onbFirst, onbFirst && this.run.omens.length === 0);
     this.hud.setBurnEnabled(false);
 
     if (this.run.night) {
@@ -66,6 +69,7 @@ export class NightScreen implements Screen {
         },
         wide: this.app.features.wideDesktop,
         flare: this.app.features.brightFlare,
+        sparks: !!this.run.onboarding || p.runs < 3,
       });
       this.scene.build();
       const scene = this.scene;
@@ -73,7 +77,7 @@ export class NightScreen implements Screen {
         if (this.scene !== scene) return null;
         const hand = scene.handAreaRect();
         const board = scene.layout.board;
-        return { handTop: hand.y, boardBottom: board.y + board.h, board, hand };
+        return { handTop: hand.y, boardBottom: board.y + board.h, board, hand, cellRect: (c) => scene.cellRect(c) };
       });
       this.app.runs.tutorial?.emit({ type: 'night', scene: this.scene, hud: this.hud });
       const n = this.run.night;
@@ -104,6 +108,19 @@ export class NightScreen implements Screen {
 
   private introHints(): void {
     const n = this.run.night!;
+    if (n.onboarding) {
+      const p = this.app.profile;
+      for (const s of ['place', 'fillLine', 'target', 'combos'] as const) {
+        if (!p.tutorial.includes(s)) p.tutorial.push(s);
+      }
+      this.app.runs.persistProfile();
+      coach(this.app, 'onbRow', 15);
+      return;
+    }
+    if (this.run.onboarding && this.run.ante === 1 && this.run.stats.nightsWon === 1) {
+      // На 2-й ночи онбординга не перебиваем выбранное Знамение: Сжигание подскажем после 2-го хода
+      return;
+    }
     if (n.gentle) toast(t('night.gentle', { n: n.movesLeft }));
     // Затмение-противник (GO.4) само называет себя и правило на небе — тост, только если сцены цели нет
     else if (n.bossId && !this.scene?.goalSky) toast(named('boss', n.bossId).desc);
@@ -176,13 +193,26 @@ export class NightScreen implements Screen {
     this.syncBonusBurn();
     const n = this.run.night;
     if (n && n.result === 'playing') {
-      if (events.some((e) => e.t === 'ignite')) {
-        // Линия уже вспыхнула — «заполни ряд» больше не нужна
-        dropCoach('fillLine');
-        coach(this.app, 'combos');
-        if (n.ignitions >= 2) coach(this.app, 'cross');
-      } else if (n.placements >= 2) coach(this.app, 'fillLine');
-      if (n.placements >= 7) coach(this.app, 'burn');
+      if (n.onboarding) {
+        dismissCoach('onbRow', 'onbPrepCross', 'onbCross');
+        const crossIdx = this.scene?.cells.findIndex((c) => c.closes >= 2) ?? -1;
+        if (crossIdx >= 0) coach(this.app, 'onbCross', crossIdx);
+        else if (n.ignitions >= 1) {
+          const prepIdx = [3, 7, 11, 15].find((idx) => !n.grid[idx] && !n.sealed[idx]);
+          coach(this.app, 'onbPrepCross', prepIdx ?? 15);
+        }
+      } else if (this.run.onboarding && this.run.ante === 1 && this.run.stats.nightsWon === 1) {
+        if (events.some((e) => e.t === 'burn')) dismissCoach('burn');
+        else if (n.placements >= 2 && n.burnsLeft > 0) coach(this.app, 'burn');
+      } else {
+        if (events.some((e) => e.t === 'ignite')) {
+          // Линия уже вспыхнула — «заполни ряд» больше не нужна
+          dropCoach('fillLine');
+          coach(this.app, 'combos');
+          if (n.ignitions >= 2) coach(this.app, 'cross');
+        } else if (n.placements >= 2) coach(this.app, 'fillLine');
+        if (n.placements >= 7) coach(this.app, 'burn');
+      }
       if (n.movesLeft === 1) toast(t('night.lastMove'));
     } else {
       // Ночь закончилась — подсказки про ход больше ни к чему
@@ -301,7 +331,7 @@ export class NightScreen implements Screen {
     ];
     const shown = rows.filter(([, value], i) => value > 0 || i === 0);
     shown.forEach((_, i) => window.setTimeout(() => this.app.svc.audio.coin(), 200 + i * 120));
-    const chips = sceneRows(shown.map(([label, value]) => [label, `+${value}`]), { gold: true, total: [t('reward.total'), `+${reward.total}`] });
+    const chips = night.onboarding ? null : sceneRows(shown.map(([label, value]) => [label, `+${value}`]), { gold: true, total: [t('reward.total'), `+${reward.total}`] });
     // Авторский момент: золото набегает до итога (в «Меньше движения» — сразу итог)
     const count = h('span', null, `+${reward.total}`);
     const calm = this.app.settings.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -331,6 +361,7 @@ export class NightScreen implements Screen {
           this.app.runs.collectReward(true);
           const choice = currentChoice(this.run);
           if (choice?.kind === 'trophy') this.showTrophy(choice);
+          else if (choice?.kind === 'starterOmen') this.showStarterOmen();
         }),
         this.app.money.canClaimRewarded && canDoubleReward(this.run)
           ? this.adButton(t('ads.double'), async () => {
@@ -381,8 +412,35 @@ export class NightScreen implements Screen {
     });
   }
 
+  /** Выбор 1 из 3 стартовых Знамений сразу после 1-й ночи онбординга. */
+  private showStarterOmen(): void {
+    this.overlay = showChoice(this.app, this.run, {
+      take: (index, _id, close) => {
+        close();
+        this.overlay = null;
+        this.app.runs.chooseStarterOmen(index);
+      },
+      skip: () => {},
+    });
+  }
+
   private showGameOver(): void {
     const run = this.run;
+    if (run.night?.onboarding) {
+      this.overlay = sceneWindow({
+        className: 'over',
+        label: t('over.lostTitle'),
+        mid: [sceneRibbon(t('over.lostTitle'), t('tut.onbLost'), true)],
+        acts: [
+          button(t('tut.onbRetry'), () => {
+            this.overlay?.close();
+            this.overlay = null;
+            this.app.runs.retryOnboardingNight();
+          }),
+        ],
+      });
+      return;
+    }
     if (run.tutorial) {
       // Учебную ночь можно переиграть или пропустить — настоящий забег не трогаем
       this.overlay = sceneWindow({
