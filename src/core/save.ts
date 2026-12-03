@@ -58,6 +58,8 @@ const RUN_MIGRATIONS: Record<number, (run: Record<string, unknown>) => void> = {
     c.nodes = (c.nodes as Raw[]).map((n, i, all) => ({ ...n, route: n.kind === 'eclipse' ? 'eclipse' : 'night', step: i + 1, next: i < all.length - 1 ? [i + 1] : [] }));
     c.path = Array.from({ length: c.at }, (_, i) => i);
   },
+  // 7 (ONB.1): старые забеги v6 доигрываются как есть, без онбординга
+  6() {},
 };
 
 /** Запись по ключам союза: новая фаза без строки здесь — ошибка типов, а не потерянное сохранение. */
@@ -132,6 +134,7 @@ function isTrophyOffer(o: unknown): boolean {
 
 /** Выбор в очереди: варианты существуют в этой сборке (иначе `omenDef` уронит экран). */
 function isChoice(c: unknown): boolean {
+  if (isObj(c) && c.kind === 'starterOmen') return Array.isArray(c.options) && c.options.length > 0 && c.options.every((id) => has(OMENS, id));
   if (isObj(c) && c.kind === 'trophy') return Array.isArray(c.options) && c.options.length > 0 && c.options.every(isTrophyOffer);
   if (isObj(c) && c.kind === 'comet') return Array.isArray(c.options) && c.options.every(isTrade);
   if (isObj(c) && c.kind === 'telescope') return Array.isArray(c.options) && c.options.every(isUpgrade);
@@ -168,12 +171,14 @@ function isPlayable(run: Raw): boolean {
   if (!Array.isArray(run.bosses) || !run.bosses.every((b) => has(BOSSES, b))) return false;
   if (!isObj(run.comboLevels) || !COMBO_IDS.every((id) => isInt((run.comboLevels as Raw)[id]))) return false;
   if (!isObj(run.stats)) return false;
+  if (run.onboarding !== undefined && typeof run.onboarding !== 'boolean') return false;
   const night = run.night;
   if (night !== null && night !== undefined) {
     if (!isObj(night) || !isCards(night.hand) || !isCards(night.drawPile) || !isCards(night.discard)) return false;
     if (!Array.isArray(night.grid) || !night.grid.every((c) => c === null || isCard(c)) || !Array.isArray(night.sealed)) return false;
     if (night.bossId !== null && !has(BOSSES, night.bossId)) return false;
     if (!isObj(night.rules)) return false;
+    if (night.onboarding !== undefined && typeof night.onboarding !== 'boolean') return false;
   } else if (run.phase === 'night') return false;
   const shop = run.shop;
   if (shop !== null && shop !== undefined) {

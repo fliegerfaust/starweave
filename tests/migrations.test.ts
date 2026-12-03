@@ -110,6 +110,17 @@ describe('сохранение забега (TD.1)', () => {
     expect(deserializeRun(JSON.stringify({ ...run, version: SAVE_VERSION + 1 }))).toBeNull();
   });
 
+  it('сохранение 0.7.26 (v6) мигрирует в v7, а starterOmen проверяется по реестру Знамений (ONB.1)', () => {
+    const run = deserializeRun(fixture('save-0.7.26-night.json'))!;
+    expect(run).not.toBeNull();
+    expect(run.version).toBe(SAVE_VERSION);
+    expect(run.onboarding).toBeUndefined();
+    const withChoice = { ...run, phase: 'map', night: null, pending: [{ kind: 'starterOmen', options: ['diagonalSight', 'crossroads', 'cornerstone'] }] };
+    expect(deserializeRun(JSON.stringify(withChoice))?.pending).toEqual(withChoice.pending);
+    const badChoice = { ...withChoice, pending: [{ kind: 'starterOmen', options: ['futureOmen'] }] };
+    expect(deserializeRun(JSON.stringify(badChoice))).toBeNull();
+  });
+
   it('незнакомые Знамение, Затмение, небо или фаза — не открывается, а не падает', () => {
     const base = JSON.parse(fixture('save-0.5.9-night.json'));
     const broken = [

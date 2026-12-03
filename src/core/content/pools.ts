@@ -37,11 +37,11 @@ export interface Unlocks {
 export const FIRST_WAVE_BODIES: readonly BodyId[] = ['polaris', 'meteor', 'pulsar'];
 
 /**
- * Лестница по главам (LD.1 -> HK.1): в первом личном забеге 1-я ночь остаётся чистой,
- * в конце 1-й главы открывается Трофей Затмения, во 2-й — Развилки, Мифы и Дар ночи с
- * 3 Небесными телами, в 3-й — Комета, Телескоп и два Затмения.
+ * Лестница по главам (LD.1 -> ONB.1): 1–2 новые идеи на главу, без обвала во 2-й главе.
+ * Глава 1 — Трофей Затмения; глава 2 — Развилки; глава 3 — Дар ночи и первые 3 Небесных тела;
+ * глава 4 — Мифы, Комета, Телескоп и два Затмения.
  */
-export const CHAPTER_LADDER = { trophies: 1, routes: 2, gift: 2, myths: 2, bodies: 2, wonders: 3 } as const;
+export const CHAPTER_LADDER = { trophies: 1, routes: 2, gift: 3, bodies: 3, myths: 4, wonders: 4 } as const;
 
 /** Открытия забега на главе `ante`: личный забег догоняет лестницу, общий — как есть. */
 export function ladderAt(u: Unlocks, ante: number): Unlocks {
@@ -72,16 +72,16 @@ export const WONDERS_UNLOCK: Unlock = { kind: 'reachAnte', ante: CHAPTER_LADDER.
 /** Ступень «Развилки»: дойти до 2-й главы (LD.1). */
 export const ROUTES_UNLOCK: Unlock = { kind: 'reachAnte', ante: CHAPTER_LADDER.routes };
 
-/** Ступень «Дар ночи»: закончить первый забег. */
-export const GIFT_UNLOCK: Unlock = { kind: 'runsDone', runs: 1 };
+/** Ступень «Дар ночи»: дойти до 3-й главы (ONB.1). */
+export const GIFT_UNLOCK: Unlock = { kind: 'reachAnte', ante: CHAPTER_LADDER.gift };
 
 /**
- * Ступень «Небесные тела» (HK.1): первые три — за 1 побеждённое Затмение, остальные — за 3.
+ * Ступень «Небесные тела» (HK.1 -> ONB.1): первые три — за 2 побеждённых Затмения, остальные — за 3.
  */
 export const BODY_UNLOCKS: Record<BodyId, Unlock> = {
-  polaris: { kind: 'eclipses', count: 1 },
-  meteor: { kind: 'eclipses', count: 1 },
-  pulsar: { kind: 'eclipses', count: 1 },
+  polaris: { kind: 'eclipses', count: 2 },
+  meteor: { kind: 'eclipses', count: 2 },
+  pulsar: { kind: 'eclipses', count: 2 },
   twin: { kind: 'eclipses', count: 3 },
   nebula: { kind: 'eclipses', count: 3 },
   blackhole: { kind: 'eclipses', count: 3 },
