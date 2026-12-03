@@ -76,7 +76,14 @@ export class NightScreen implements Screen {
 
     if (this.run.night) {
       this.scene = new NightScene(this.app.svc, this.run, this.hud, {
-        act: (a) => this.app.runs.act(a),
+        act: (a) => {
+          const events = this.app.runs.act(a);
+          if (events) {
+            if (!this.run.night || this.run.night.result !== 'playing') clearCoach();
+            else if (this.run.night.onboarding) dismissCoach('onbRow', 'onbPrepCross', 'onbCross');
+          }
+          return events;
+        },
         onSettled: (events) => this.settled(events),
         onSelect: (i) => {
           this.hud.setBurnEnabled(i !== null && (this.run.night?.burnsLeft ?? 0) > 0);
@@ -287,11 +294,9 @@ export class NightScreen implements Screen {
     if (found.cross) {
       track('combo_found', { combo: 'cross', count: p.combosFound!.length, ante: this.run.ante, ...(this.app.runs.tutorial ? { tutorial: true } : {}) });
     }
-    // Не больше одного баннера за ход: в 1-й ночи онбординга показываем только первый Крест (без цепочки из 2–3 плашек)
+    // Не больше одного баннера за ход (приоритет Миф > Крест > сильнейшее комбо): на 1-м ходе видна Тройка, а на финальном Кресте нет цепочки из 3 плашек
     const banners: Parameters<typeof announceDiscovery>[0] = [];
-    if (this.run.night?.onboarding) {
-      if (found.cross) banners.push({ kind: 'cross' });
-    } else if (found.myths.length) {
+    if (found.myths.length) {
       banners.push({ kind: 'myth', id: found.myths[0]!, count: p.mythsFound?.length ?? 1 });
     } else if (found.cross) {
       banners.push({ kind: 'cross' });
