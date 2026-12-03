@@ -22,7 +22,7 @@ type Opener = (focus: string, done: () => void) => void;
 let opener: Opener | null = null;
 /** Коллекция открыта с баннера: очередь ждёт, пока её закроют. */
 let held = false;
-const SHOW_MS = 2600;
+const SHOW_MS = 2000;
 /** Новый миф — рисунок и строка легенды, читают чуть дольше созвездия. */
 const MYTH_MS = 3400;
 /** Открытие Развилок читают дольше: картинка и фраза. */
