@@ -63,8 +63,12 @@ async function boot(): Promise<void> {
   }
   // Ролик для превью: опытный игрок без подсказок новичка (только в разработке)
   const demo = import.meta.env.DEV && params.has('demo');
-  // `?fresh` — первый запуск с чистого листа (обучение и Лебедь с первой реплики)
-  if (dev && params.has('fresh')) localStorage.clear();
+  // `?fresh` — первый запуск с чистого листа (одноразовый сброс без повторного сброса при F5)
+  if (dev && params.has('fresh')) {
+    localStorage.clear();
+    params.delete('fresh');
+    history.replaceState(null, '', params.toString() ? `?${params}` : location.pathname);
+  }
   // GO.3: цель на сцене в ночи главы (`?goal=figure|eclipse|now`, пусто — по виду ночи) — до старта, чтобы сцена её увидела
   if (dev && params.has('goal')) document.documentElement.dataset.goal = params.get('goal') ?? '';
   if (demo) {

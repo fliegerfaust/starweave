@@ -45,8 +45,34 @@ export const ONBOARDING_NIGHT = {
   draws: ['4c', '9c', '4t', '7c', '5t', '8s', '6m'] as readonly CardCode[],
 } as const;
 
-/** Три наглядных Знамения-игрушки для бесплатного выбора после 1-й ночи онбординга. */
-export const STARTER_OMEN_IDS = ['diagonalSight', 'crossroads', 'cornerstone'] as const;
+/** Три наглядных Знамения для бесплатного выбора после 1-й ночи онбординга (ONB.5). */
+export const STARTER_OMEN_IDS = ['diagonalSight', 'beacon', 'goldRain'] as const;
+
+/** Курируемый лёгкий пул Знамений 1-й главы онбординга: 0 жаргона, 0 закрытых механик (ONB.5). */
+export const EARLY_SHOP_OMENS: readonly string[] = [
+  'stardust',
+  'horizon',
+  'pillar',
+  'pyre',
+  'abacus',
+  'sunWorship',
+  'moonTide',
+  'highNoon',
+  'diagonalSight',
+  'beacon',
+  'goldRain',
+  'crossroads',
+  'wideSky',
+  'hoarder',
+  'rainbow',
+];
+
+/** Синергийные пары в 1-й слот 1-й Обсерватории для выбранного стартового Знамения (ONB.5). */
+export const STARTER_SYNERGY: Readonly<Record<string, readonly string[]>> = {
+  diagonalSight: ['crossroads', 'wideSky', 'rainbow'],
+  beacon: ['wideSky', 'highNoon', 'sunWorship'],
+  goldRain: ['hoarder', 'abacus', 'diagonalSight'],
+};
 
 /** Варианты стартового Знамения: из курируемого пула, без повторов уже имеющихся. */
 export function starterOmenOptions(run: RunState): string[] {
