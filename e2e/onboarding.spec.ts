@@ -106,6 +106,22 @@ test('бесшовный старт, Первое Знамение, 0 px HUD и 
   expect(coach1Overlap).toEqual([]);
   await page.screenshot({ path: `e2e-results/${test.info().project.name}/42-onb-night1.png` });
 
+  // Непрерывный контроль на всём онбординге: плашки .coach, .discovery и .toast никогда не видны одновременно (ONB.6)
+  await page.evaluate(() => {
+    const w = window as unknown as { __bannerOverlaps?: string[]; __bannerTimer?: number };
+    w.__bannerOverlaps = [];
+    w.__bannerTimer = window.setInterval(() => {
+      const vis = (sel: string) =>
+        [...document.querySelectorAll(sel)].filter((el) => parseFloat(getComputedStyle(el).opacity) > 0.15).length;
+      const coach = vis('#ui .coach:not(.out)');
+      const disc = vis('#ui .discovery:not(.out)');
+      const toast = vis('#ui .toast:not(.out)');
+      if ((coach > 0 ? 1 : 0) + (disc > 0 ? 1 : 0) + (toast > 0 ? 1 : 0) > 1) {
+        w.__bannerOverlaps!.push(`coach=${coach},disc=${disc},toast=${toast}`);
+      }
+    }, 50);
+  });
+
   // 3 собственных хода до победы через Крест ×2
   await place(page, '3c', 15);
   await place(page, '2c', 15);
@@ -127,11 +143,33 @@ test('бесшовный старт, Первое Знамение, 0 px HUD и 
   await page.waitForTimeout(400);
   await page.screenshot({ path: `e2e-results/${test.info().project.name}/43-onb-starter-omen.png` });
 
+  const night1Overlaps = await page.evaluate(() => {
+    const w = window as unknown as { __bannerOverlaps?: string[]; __bannerTimer?: number };
+    window.clearInterval(w.__bannerTimer);
+    return w.__bannerOverlaps ?? [];
+  });
+  expect(night1Overlaps, 'плашки 1-й ночи не должны перекрываться').toEqual([]);
+
   // Перезагрузка (F5) прямо на «Первом Знамении» восстанавливает окно выбора после «Продолжить»
   await page.reload();
   await page.waitForSelector('.menu-primary', { timeout: 15_000 });
   await page.click('.menu-primary');
   await page.waitForSelector('.modal-panel.starter-scene .ware', { timeout: 15_000 });
+
+  await page.evaluate(() => {
+    const w = window as unknown as { __bannerOverlaps?: string[]; __bannerTimer?: number };
+    w.__bannerOverlaps = [];
+    w.__bannerTimer = window.setInterval(() => {
+      const vis = (sel: string) =>
+        [...document.querySelectorAll(sel)].filter((el) => parseFloat(getComputedStyle(el).opacity) > 0.15).length;
+      const coach = vis('#ui .coach:not(.out)');
+      const disc = vis('#ui .discovery:not(.out)');
+      const toast = vis('#ui .toast:not(.out)');
+      if ((coach > 0 ? 1 : 0) + (disc > 0 ? 1 : 0) + (toast > 0 ? 1 : 0) > 1) {
+        w.__bannerOverlaps!.push(`coach=${coach},disc=${disc},toast=${toast}`);
+      }
+    }, 50);
+  });
 
   // Берём первое Знамение -> мгновенный переход во 2-ю ночь (без карты главы)
   await page.locator('.modal-panel.starter-scene .take').first().click();
@@ -170,6 +208,12 @@ test('бесшовный старт, Первое Знамение, 0 px HUD и 
   await page.waitForSelector('.modal-panel.reward .btn', { timeout: 10_000 });
   await page.click('.modal-panel.reward .btn');
   await page.waitForSelector('.shop', { timeout: 10_000 });
+  const overlaps = await page.evaluate(() => {
+    const w = window as unknown as { __bannerOverlaps?: string[]; __bannerTimer?: number };
+    window.clearInterval(w.__bannerTimer);
+    return w.__bannerOverlaps ?? [];
+  });
+  expect(overlaps, 'плашки тутора, открытий и тостов не должны перекрываться').toEqual([]);
 
   const shopInfo = await page.evaluate(() => ({
     hasBanish: [...document.querySelectorAll('.shop-deck .ware-light')].some((el) => el.textContent?.includes('Убрать карту')),

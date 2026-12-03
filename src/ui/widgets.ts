@@ -202,27 +202,88 @@ export function confirmDialog(
 }
 
 let toastTimer = 0;
+let toastWait = 0;
+let activeToast: HTMLElement | null = null;
+const infoQueue: { text: string; lead?: Node; onShow?: () => void }[] = [];
 
-/**
- * Короткое сообщение — латунная пилюля (RD.10). Вне ночи — сверху под вырезом; в ночи —
- * посреди неба, чтобы не закрывать счёт и ходы в шапке. Можно передать значок или миниатюру.
- */
-export function toast(text: string, kind: 'info' | 'warn' = 'info', lead?: Node): void {
-  const root = document.getElementById('ui')!;
-  root.querySelector('.toast')?.remove();
+const toastBlocked = (): boolean =>
+  !!document.querySelector('#ui .discovery:not(.out), #ui .toast:not(.out)') || document.body.classList.contains('scoring');
+
+/** Есть ли в очереди информационные тосты (подсказки Лебедя ждут их окончания). */
+export function hasPendingInfoToast(): boolean {
+  return infoQueue.length > 0;
+}
+
+/** Очистить очередь информационных тостов при смене/перезапуске забега. */
+export function clearInfoToasts(): void {
+  infoQueue.length = 0;
+  window.clearTimeout(toastWait);
+  toastWait = 0;
+}
+
+function showToastNow(text: string, kind: 'info' | 'warn', lead?: Node, onShow?: () => void): void {
+  const root = document.getElementById('ui');
+  if (!root) return;
+  activeToast?.remove();
+  root.querySelectorAll('.toast').forEach((n) => n.remove());
   const night = !!document.querySelector('.hud');
   const el = h(`div.toast.toast-${kind}${night ? '.mid' : ''}`, { attrs: { role: 'status', 'aria-live': 'polite' } }, [lead ?? null, h('span', null, text)]);
   root.append(el);
+  activeToast = el;
+  onShow?.();
   if (kind === 'warn') playSound('deny');
   window.clearTimeout(toastTimer);
   // Сколько читать: ~60 мс на знак, но не меньше 2,2 с и не больше 7 с; касание закрывает раньше
   const hide = () => {
     window.clearTimeout(toastTimer);
+    if (activeToast !== el) return;
+    activeToast = null;
     el.classList.add('out');
-    setTimeout(() => el.remove(), 250);
+    setTimeout(() => {
+      el.remove();
+      pumpToasts();
+    }, 250);
   };
   el.addEventListener('click', hide);
   toastTimer = window.setTimeout(hide, Math.min(7000, Math.max(2200, text.length * 60)));
+}
+
+function pumpToasts(): void {
+  window.clearTimeout(toastWait);
+  toastWait = 0;
+  if (!infoQueue.length) return;
+  if (toastBlocked()) {
+    toastWait = window.setTimeout(pumpToasts, 250);
+    return;
+  }
+  toastWait = window.setTimeout(() => {
+    toastWait = 0;
+    if (!infoQueue.length) return;
+    if (toastBlocked()) {
+      pumpToasts();
+      return;
+    }
+    const next = infoQueue.shift()!;
+    showToastNow(next.text, 'info', next.lead, next.onShow);
+  }, 180);
+}
+
+/**
+ * Короткое сообщение — латунная пилюля (RD.10). Вне ночи — сверху под вырезом; в ночи —
+ * посреди неба, чтобы не закрывать счёт и ходы в шапке. Информационные тосты встают в очередь
+ * после баннеров открытий и предыдущих тостов; ошибки (`warn`) и отклик на нажатие (`immediate`) показываются сразу.
+ */
+export function toast(text: string, kind: 'info' | 'warn' = 'info', lead?: Node, opts?: { onShow?: () => void; immediate?: boolean }): void {
+  if (kind === 'warn' || opts?.immediate) {
+    showToastNow(text, kind, lead, opts?.onShow);
+    return;
+  }
+  if (toastBlocked() || infoQueue.length > 0) {
+    infoQueue.push({ text, lead, onShow: opts?.onShow });
+    pumpToasts();
+    return;
+  }
+  showToastNow(text, 'info', lead, opts?.onShow);
 }
 
 let activeTip: HTMLElement | null = null;

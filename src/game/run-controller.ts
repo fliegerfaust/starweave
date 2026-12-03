@@ -18,7 +18,7 @@ import { KEYS, storage } from '@/meta/storage';
 import { TutorialDirector } from '@/tutorial/director';
 import { clearCoach } from '@/ui/tutorial';
 import { canvasImg, dpr, h } from '@/ui/dom';
-import { toast } from '@/ui/widgets';
+import { clearInfoToasts, toast } from '@/ui/widgets';
 import type { App } from './app';
 import { compareToChallenge, type Challenge } from './challenge';
 import type { NightAction } from './night/scene';
@@ -89,7 +89,7 @@ export class RunController {
     }
     if (result.changed) {
       this.persistProfile();
-      this.checkFeats(announce && !run.tutorial);
+      this.checkFeats(announce && !run.tutorial && !run.night?.onboarding);
       if (ev.e === 'runEnd' || ev.e === 'progress') sendHallSnapshot(this.app.profile);
     }
     if (announce) this.announceUnlocks(result.skies);
@@ -104,19 +104,18 @@ export class RunController {
     return new Set(featStates(this.app.profile).filter((s) => s.done).map((s) => s.def.id));
   }
 
-  /** Новые достижения — тостом с медальоном после подсчёта хода, по одному. */
+  /** Новые достижения — в общую очередь тостов с медальоном, после открытий и без наложений (ONB.6). */
   private checkFeats(announce: boolean): void {
     const now = featStates(this.app.profile).filter((s) => s.done);
     const fresh = now.filter((s) => !this.featsDone.has(s.def.id));
     this.featsDone = new Set(now.map((s) => s.def.id));
-    fresh.forEach((s, i) => {
+    fresh.forEach((s) => {
       track('feat_unlock', { id: s.def.id, runs: this.app.profile.runs });
       if (!announce) return;
-      window.setTimeout(() => {
-        const medal = h('span.feat-toast-medal', null, canvasImg(featSigil(s.def.motif, s.def.fam, s.def.tier, 36, dpr()), 36));
-        toast(t('hall.unlocked', { name: dict().hall.feat[s.def.id]?.[0] ?? s.def.id }), 'info', medal);
-        this.app.svc.audio.bell(4 + s.def.tier);
-      }, 1400 + i * 2800);
+      const medal = h('span.feat-toast-medal', null, canvasImg(featSigil(s.def.motif, s.def.fam, s.def.tier, 36, dpr()), 36));
+      toast(t('hall.unlocked', { name: dict().hall.feat[s.def.id]?.[0] ?? s.def.id }), 'info', medal, {
+        onShow: () => this.app.svc.audio.bell(4 + s.def.tier),
+      });
     });
   }
 
@@ -147,6 +146,7 @@ export class RunController {
   /** Мягкий рестарт 1-й ночи онбординга, если новичок всё-таки потратил все ходы. */
   retryOnboardingNight(): void {
     clearCoach();
+    clearInfoToasts();
     this.startRun('classic', false, 0, undefined, { onboarding: true });
     this.doBeginNight();
   }
@@ -154,6 +154,7 @@ export class RunController {
   /** Запустить бесшовный онбординг (ONB.5): Ночь 1 -> Первое Знамение -> Ночь 2 -> 1-я лавка. */
   startOnboarding(): void {
     clearCoach();
+    clearInfoToasts();
     this.tutorial?.stop();
     this.tutorial = null;
     document.querySelectorAll('.modal-backdrop').forEach((el) => el.remove());
@@ -184,6 +185,7 @@ export class RunController {
   /** `seed` — переиграть тот же расклад (после поражения); иначе случайный. */
   startRun(skyId: string, daily = false, stake = 0, seed?: number, opts?: { onboarding?: boolean }): void {
     const { profile } = this.app;
+    clearInfoToasts();
     this.closeCurrent();
     const runSeed = daily ? dailySeed() : (seed ?? (Math.random() * 2 ** 32) >>> 0);
     const onboarding = !!opts?.onboarding && !daily && profile.runs === 0;
