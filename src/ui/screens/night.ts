@@ -3,7 +3,7 @@ import { assertNever } from '@/core/errors';
 import { canDoubleReward, canRevive } from '@/core/run';
 import { canExtraBurn } from '@/core/night';
 import { misorderedOmens } from '@/core/omen-order';
-import type { GameEvent, RunState } from '@/core/types';
+import { COMBO_IDS, type GameEvent, type NightState, type RunState } from '@/core/types';
 import type { App, Screen } from '@/game/app';
 import { NightScene } from '@/game/night/scene';
 import { challengeOf, challengeScore, compareToChallenge, encodeChallenge } from '@/game/challenge';
@@ -17,9 +17,10 @@ import { track } from '@/analytics';
 import { named, num, t } from '@/i18n';
 import { h } from '../dom';
 import { Hud } from '../hud';
+import { showChoice } from '../choice';
 import { showTrophyScene } from '../trophy-scene';
 import { announceDiscovery, clearDiscovery, whenDiscoveryDone } from '../discovery';
-import { clearCoach, coach, dropCoach, setCoachDock } from '../tutorial';
+import { clearCoach, coach, dismissCoach, dropCoach, setCoachDock } from '../tutorial';
 import { button, confirmDialog, modal, toast, type ModalHandle, withCoin } from '../widgets';
 import { shareText } from '../share';
 import { showCollection, showCombos, showDeck, showHelp, showSettings } from './common';
@@ -30,11 +31,24 @@ import { uiOverRaysSpark } from '../ui-fx';
 import { hasJourney, journeyCard } from '../journey';
 import { chapterChain, lightButton, sceneRibbon, sceneRows, sceneTally, sceneWindow, statsTable } from '../scene-window';
 
+/** Подсказка подготовки к Кресту в 1-й ночи: только если в правом столбце 2 карты и соседний ряд ждёт 1 карту в угол. */
+function onboardingPrepCell(n: NightState): number {
+  const empty = (c: number) => !n.grid[c] && !n.sealed[c];
+  const colFilled = [3, 7, 11, 15].filter((c) => !!n.grid[c] && !n.sealed[c]).length;
+  if (colFilled !== 2) return -1;
+  if ([0, 1, 2].every((c) => !!n.grid[c]) && empty(3)) return [15, 11, 7].find(empty) ?? -1;
+  if ([12, 13, 14].every((c) => !!n.grid[c]) && empty(15)) return [3, 7, 11].find(empty) ?? -1;
+  return -1;
+}
+
 /** Ночь: HUD + сцена на канвасе + оверлеи награды и конца забега. */
 export class NightScreen implements Screen {
   private hud!: Hud;
   private scene: NightScene | null = null;
   private overlay: ModalHandle | null = null;
+  private onbCrossDone = false;
+  private onbPrepShown = false;
+  private onbCrossShown = false;
 
   constructor(
     private readonly app: App,
@@ -42,6 +56,9 @@ export class NightScreen implements Screen {
   ) {}
 
   mount(root: HTMLElement): void {
+    this.onbCrossDone = false;
+    this.onbPrepShown = false;
+    this.onbCrossShown = false;
     this.hud = new Hud({
       onMenu: () => this.pause(),
       onGuide: (focus) => this.guide(focus),
@@ -52,12 +69,21 @@ export class NightScreen implements Screen {
     this.hud.sync(this.run);
     // Новичку «?» мягко пульсирует, пока он её не нажмёт: там все созвездия
     const p = this.app.profile;
-    this.hud.setGuideAttention(!this.run.tutorial && p.runs < 3 && !p.tutorial.includes('guideSeen'));
+    const onbFirst = !!this.run.night?.onboarding;
+    this.hud.setGuideAttention(!this.run.tutorial && !onbFirst && p.runs < 3 && !p.tutorial.includes('guideSeen'));
+    this.hud.setOnboardingMode(onbFirst, onbFirst && this.run.omens.length === 0);
     this.hud.setBurnEnabled(false);
 
     if (this.run.night) {
       this.scene = new NightScene(this.app.svc, this.run, this.hud, {
-        act: (a) => this.app.runs.act(a),
+        act: (a) => {
+          const events = this.app.runs.act(a);
+          if (events) {
+            if (!this.run.night || this.run.night.result !== 'playing') clearCoach();
+            else if (this.run.night.onboarding) dismissCoach('onbRow', 'onbPrepCross', 'onbCross');
+          }
+          return events;
+        },
         onSettled: (events) => this.settled(events),
         onSelect: (i) => {
           this.hud.setBurnEnabled(i !== null && (this.run.night?.burnsLeft ?? 0) > 0);
@@ -66,6 +92,7 @@ export class NightScreen implements Screen {
         },
         wide: this.app.features.wideDesktop,
         flare: this.app.features.brightFlare,
+        sparks: !!this.run.onboarding || p.runs < 3,
       });
       this.scene.build();
       const scene = this.scene;
@@ -73,7 +100,7 @@ export class NightScreen implements Screen {
         if (this.scene !== scene) return null;
         const hand = scene.handAreaRect();
         const board = scene.layout.board;
-        return { handTop: hand.y, boardBottom: board.y + board.h, board, hand };
+        return { handTop: hand.y, boardBottom: board.y + board.h, board, hand, cellRect: (c) => scene.cellRect(c) };
       });
       this.app.runs.tutorial?.emit({ type: 'night', scene: this.scene, hud: this.hud });
       const n = this.run.night;
@@ -104,6 +131,19 @@ export class NightScreen implements Screen {
 
   private introHints(): void {
     const n = this.run.night!;
+    if (n.onboarding) {
+      const p = this.app.profile;
+      for (const s of ['place', 'fillLine', 'target', 'combos'] as const) {
+        if (!p.tutorial.includes(s)) p.tutorial.push(s);
+      }
+      this.app.runs.persistProfile();
+      coach(this.app, 'onbRow', 15);
+      return;
+    }
+    if (this.run.onboarding && this.run.ante === 1 && this.run.stats.nightsWon === 1) {
+      // На 2-й ночи онбординга не перебиваем выбранное Знамение: Сжигание подскажем после 2-го хода
+      return;
+    }
     if (n.gentle) toast(t('night.gentle', { n: n.movesLeft }));
     // Затмение-противник (GO.4) само называет себя и правило на небе — тост, только если сцены цели нет
     else if (n.bossId && !this.scene?.goalSky) toast(named('boss', n.bossId).desc);
@@ -175,14 +215,42 @@ export class NightScreen implements Screen {
     this.discover();
     this.syncBonusBurn();
     const n = this.run.night;
+    const crossed = events.some((e) => e.t === 'ignite' && e.score.lines.length >= 2);
+    if (n?.onboarding && crossed) {
+      this.onbCrossDone = true;
+      if (!this.app.profile.tutorial.includes('cross')) {
+        this.app.profile.tutorial.push('cross');
+        this.app.runs.persistProfile();
+      }
+    }
     if (n && n.result === 'playing') {
-      if (events.some((e) => e.t === 'ignite')) {
-        // Линия уже вспыхнула — «заполни ряд» больше не нужна
-        dropCoach('fillLine');
-        coach(this.app, 'combos');
-        if (n.ignitions >= 2) coach(this.app, 'cross');
-      } else if (n.placements >= 2) coach(this.app, 'fillLine');
-      if (n.placements >= 7) coach(this.app, 'burn');
+      if (n.onboarding) {
+        dismissCoach('onbRow', 'onbPrepCross', 'onbCross');
+        if (!this.onbCrossDone) {
+          const crossIdx = this.scene?.cells.findIndex((c) => c.closes >= 2) ?? -1;
+          if (crossIdx >= 0 && !this.onbCrossShown) {
+            this.onbCrossShown = true;
+            coach(this.app, 'onbCross', crossIdx);
+          } else if (!this.onbPrepShown && !this.onbCrossShown && n.ignitions >= 1) {
+            const prepIdx = onboardingPrepCell(n);
+            if (prepIdx >= 0) {
+              this.onbPrepShown = true;
+              coach(this.app, 'onbPrepCross', prepIdx);
+            }
+          }
+        }
+      } else if (this.run.onboarding && this.run.ante === 1 && this.run.stats.nightsWon === 1) {
+        if (events.some((e) => e.t === 'burn')) dismissCoach('burn');
+        else if (n.placements >= 2 && n.burnsLeft > 0) coach(this.app, 'burn');
+      } else {
+        if (events.some((e) => e.t === 'ignite')) {
+          // Линия уже вспыхнула — «заполни ряд» больше не нужна
+          dropCoach('fillLine');
+          coach(this.app, 'combos');
+          if (n.ignitions >= 2) coach(this.app, 'cross');
+        } else if (n.placements >= 2) coach(this.app, 'fillLine');
+        if (n.placements >= 7) coach(this.app, 'burn');
+      }
       if (n.movesLeft === 1) toast(t('night.lastMove'));
     } else {
       // Ночь закончилась — подсказки про ход больше ни к чему
@@ -215,26 +283,35 @@ export class NightScreen implements Screen {
     const found = this.app.runs.takeDiscovery();
     if (!found) return;
     const p = this.app.profile;
-    const banners: Parameters<typeof announceDiscovery>[0] = [];
     for (const id of found.combos) {
       const count = p.combosFound!.length - found.combos.length + found.combos.indexOf(id) + 1;
-      banners.push({ kind: 'combo', id, count });
       track('combo_found', { combo: id, count, ante: this.run.ante, ...(this.app.runs.tutorial ? { tutorial: true } : {}) });
     }
     for (const id of found.myths) {
       const count = (p.mythsFound?.length ?? 0) - found.myths.length + found.myths.indexOf(id) + 1;
-      banners.push({ kind: 'myth', id, count });
       track('myth_found', { myth: id, count, ante: this.run.ante });
     }
     if (found.cross) {
-      banners.push({ kind: 'cross' });
       track('combo_found', { combo: 'cross', count: p.combosFound!.length, ante: this.run.ante, ...(this.app.runs.tutorial ? { tutorial: true } : {}) });
     }
-    announceDiscovery(banners, () => this.app.svc.audio.win(), (focus, done) => {
-      track('collection_hook', { from: 'banner', kind: 'myth', n: 1 });
-      showCollection(this.app.profile, focus, done);
-    });
-    const completed = banners.some((b) => b.kind === 'combo' && b.count === COLLECTIBLE_COMBOS.length);
+    // Не больше одного баннера за ход (приоритет Миф > Крест > сильнейшее комбо): на 1-м ходе видна Тройка, а на финальном Кресте нет цепочки из 3 плашек
+    const banners: Parameters<typeof announceDiscovery>[0] = [];
+    if (found.myths.length) {
+      banners.push({ kind: 'myth', id: found.myths[0]!, count: p.mythsFound?.length ?? 1 });
+    } else if (found.cross) {
+      banners.push({ kind: 'cross' });
+    } else if (found.combos.length) {
+      const best = [...found.combos].sort((a, b) => COMBO_IDS.indexOf(b) - COMBO_IDS.indexOf(a))[0]!;
+      banners.push({ kind: 'combo', id: best, count: p.combosFound!.length });
+    }
+    if (banners.length) {
+      const won = this.run.night?.result === 'won';
+      announceDiscovery(banners, won ? undefined : () => this.app.svc.audio.win(), (focus, done) => {
+        track('collection_hook', { from: 'banner', kind: 'myth', n: 1 });
+        showCollection(this.app.profile, focus, done);
+      });
+    }
+    const completed = found.combos.length > 0 && p.combosFound!.length === COLLECTIBLE_COMBOS.length;
     if (completed) toast(t('discovery.all'));
   }
 
@@ -301,7 +378,7 @@ export class NightScreen implements Screen {
     ];
     const shown = rows.filter(([, value], i) => value > 0 || i === 0);
     shown.forEach((_, i) => window.setTimeout(() => this.app.svc.audio.coin(), 200 + i * 120));
-    const chips = sceneRows(shown.map(([label, value]) => [label, `+${value}`]), { gold: true, total: [t('reward.total'), `+${reward.total}`] });
+    const chips = night.onboarding ? null : sceneRows(shown.map(([label, value]) => [label, `+${value}`]), { gold: true, total: [t('reward.total'), `+${reward.total}`] });
     // Авторский момент: золото набегает до итога (в «Меньше движения» — сразу итог)
     const count = h('span', null, `+${reward.total}`);
     const calm = this.app.settings.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -331,6 +408,7 @@ export class NightScreen implements Screen {
           this.app.runs.collectReward(true);
           const choice = currentChoice(this.run);
           if (choice?.kind === 'trophy') this.showTrophy(choice);
+          else if (choice?.kind === 'starterOmen') this.showStarterOmen();
         }),
         this.app.money.canClaimRewarded && canDoubleReward(this.run)
           ? this.adButton(t('ads.double'), async () => {
@@ -381,8 +459,35 @@ export class NightScreen implements Screen {
     });
   }
 
+  /** Выбор 1 из 3 стартовых Знамений сразу после 1-й ночи онбординга. */
+  private showStarterOmen(): void {
+    this.overlay = showChoice(this.app, this.run, {
+      take: (index, _id, close) => {
+        close();
+        this.overlay = null;
+        this.app.runs.chooseStarterOmen(index);
+      },
+      skip: () => {},
+    });
+  }
+
   private showGameOver(): void {
     const run = this.run;
+    if (run.night?.onboarding) {
+      this.overlay = sceneWindow({
+        className: 'over',
+        label: t('over.lostTitle'),
+        mid: [sceneRibbon(t('over.lostTitle'), t('tut.onbLost'), true)],
+        acts: [
+          button(t('tut.onbRetry'), () => {
+            this.overlay?.close();
+            this.overlay = null;
+            this.app.runs.retryOnboardingNight();
+          }),
+        ],
+      });
+      return;
+    }
     if (run.tutorial) {
       // Учебную ночь можно переиграть или пропустить — настоящий забег не трогаем
       this.overlay = sceneWindow({

@@ -296,7 +296,7 @@ export class MenuScreen implements Screen {
     const primaryKind = app.runs.hasSave ? 'continue' : !app.profile.tutorialDone ? 'tutorial' : 'newRun';
     const primary =
       primaryKind === 'continue' ? button(t('menu.continue'), () => void app.router.route(), { className: 'menu-primary' })
-      : primaryKind === 'tutorial' ? button(t('tut.menuButton'), () => app.runs.startTutorial(), { sub: t('tut.menuSub'), className: 'menu-primary' })
+      : primaryKind === 'tutorial' ? button(t('tut.menuButton'), () => app.runs.startOnboarding(), { sub: t('tut.menuSub'), className: 'menu-primary' })
       : button(t('menu.newRun'), newRun, { className: 'menu-primary' });
     // Звёздный атлас — спокойная кнопка под главной
     const atlas = button(h('span.menu-atlas-label', null, [icon('astrolabe'), t('atlas.menu')]), () => void app.router.goAtlas('menu'), {
@@ -433,7 +433,7 @@ export class MenuScreen implements Screen {
     // Новичку — меньше выбора: Коллекция и архив появятся после первого забега
     const items = [
       item('guide', t('menu.howTo'), lib.guide, () => showHelp({ found: app.profile.combosFound, profile: app.profile })),
-      item('learn', t('tut.menuButton'), app.profile.tutorialDone ? lib.tutorial : t('tut.menuSub'), () => this.guardSave(() => app.runs.startTutorial())),
+      item('learn', t('tut.menuButton'), app.profile.tutorialDone ? lib.tutorial : t('tut.menuSub'), () => this.guardSave(() => app.runs.startOnboarding())),
       app.profile.runs > 0 ? item('path', t('sp.title'), t('sp.entry', { lvl: starPathProgress(app.profile.starPath?.xp ?? 0).level }), () => void this.openStarPath('path')) : null,
       app.profile.runs > 0 ? item('codex', t('menu.collection'), lib.collection, () => this.openCollection()) : null,
       app.profile.runs > 0 ? item('hall', t('hall.menu'), t('hall.libSub'), () => void this.openHall()) : null,
@@ -496,7 +496,7 @@ export class MenuScreen implements Screen {
           }, { variant: 'ghost' }),
           button(t('tut.menuButton'), () => {
             m.close();
-            app.runs.startTutorial('offer');
+            app.runs.startOnboarding();
           }),
         ]),
       ],

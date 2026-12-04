@@ -114,6 +114,8 @@ const MOTIF: Record<string, (s: number) => Part[]> = {
   oddity: (s) => [{ f: poly(5, s * 0.9) }, { c: poly(5, s * 0.5), w: s * 0.08 }],
   crossroads: (s) => [{ f: rect(-s, -s * 0.12, s * 2, s * 0.24) + rect(-s * 0.12, -s, s * 0.24, s * 2) }, { c: sparkle(0, 0, s * 0.56, 4, 0.32), w: s * 0.14, tr: 'rotate(45)' }, { f: sparkle(0, 0, s * 0.56, 4, 0.32), tr: 'rotate(45)' }],
   diagonalSight: (s) => [{ f: `M${pt(-s, 0)}Q${pt(0, -s * 0.95)} ${pt(s, 0)}Q${pt(0, s * 0.95)} ${pt(-s, 0)}Z` + circ(0, 0, s * 0.34), rule: 'evenodd' }, { f: circ(0, 0, s * 0.16) }],
+  beacon: (s) => [{ f: shape([[-s * 0.34, s * 0.92], [s * 0.34, s * 0.92], [s * 0.18, -s * 0.18], [-s * 0.18, -s * 0.18]]) }, { f: sparkle(0, -s * 0.5, s * 0.44, 4, 0.32) }, { s: line([[s * 0.34, -s * 0.5], [s * 0.96, -s * 0.72]]) + line([[s * 0.34, -s * 0.42], [s * 0.96, -s * 0.2]]) + line([[-s * 0.34, -s * 0.5], [-s * 0.96, -s * 0.72]]) + line([[-s * 0.34, -s * 0.42], [-s * 0.96, -s * 0.2]]), w: s * 0.08 }],
+  goldRain: (s) => [{ s: line([[-s * 0.78, -s * 0.92], [-s * 0.52, -s * 0.52]]) + line([[s * 0.06, -s * 0.95], [s * 0.3, -s * 0.56]]) + line([[s * 0.62, -s * 0.72], [s * 0.84, -s * 0.36]]), w: s * 0.08 }, { f: coinP(-s * 0.46, -s * 0.08, s * 0.38) + coinP(s * 0.38, s * 0.08, s * 0.34) + coinP(-s * 0.04, s * 0.56, s * 0.42), rule: 'evenodd' }],
   cornerstone: (s) => [{ f: [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) => rect(x! * s * 0.62 - s * 0.24, y! * s * 0.62 - s * 0.24, s * 0.48, s * 0.48)).join('') }, { s: rect(-s * 0.2, -s * 0.2, s * 0.4, s * 0.4), w: s * 0.07 }],
   momentum: (s) => [{ f: [-1, 0, 1].map((k) => { const x = k * s * 0.52, q = s * 0.55; return shape([[x - q * 0.3, -q * 1.6], [x + q * 0.55, 0], [x - q * 0.3, q * 1.6], [x - q * 0.62, q * 1.6], [x + q * 0.22, 0], [x - q * 0.62, -q * 1.6]]); }).join('') }],
   patientSky: (s) => [{ f: shape([[-s * 0.58, -s * 0.86], [s * 0.58, -s * 0.86], [0, 0], [s * 0.58, s * 0.86], [-s * 0.58, s * 0.86], [0, 0]]) }, { s: line([[-s * 0.8, -s * 0.98], [s * 0.8, -s * 0.98]]) + line([[-s * 0.8, s * 0.98], [s * 0.8, s * 0.98]]), w: s * 0.11 }],
@@ -193,7 +195,7 @@ const FAM: Record<string, Family> = {
 };
 
 const OMEN_FAM: Record<string, string> = {
-  sunWorship: 'sun', highNoon: 'sun', moonTide: 'moon', lowTide: 'moon', starlight: 'star', stardust: 'star', collapsar: 'star',
+  sunWorship: 'sun', highNoon: 'sun', beacon: 'sun', moonTide: 'moon', lowTide: 'moon', starlight: 'star', stardust: 'star', collapsar: 'star',
   cometTrail: 'comet', pyre: 'comet', ember: 'comet',
   twinStars: 'lapis', tripod: 'lapis', ladder: 'lapis', monochrome: 'lapis', scatterbrain: 'lapis', binary: 'lapis', rainbow: 'lapis',
   supernovaSeed: 'lapis', constellationMap: 'lapis',
@@ -201,7 +203,7 @@ const OMEN_FAM: Record<string, string> = {
   shortcut: 'malachite', prismLens: 'malachite', doubleStar: 'malachite',
   astrologer: 'star', stargazer: 'lapis', legend: 'gold',
   abacus: 'silver', momentum: 'silver', patientSky: 'silver', nightOwl: 'silver', wideSky: 'silver', echoChamber: 'silver', glassCannon: 'silver',
-  miser: 'gold', tithe: 'gold', hoarder: 'gold', alchemist: 'gold', corona: 'gold',
+  miser: 'gold', tithe: 'gold', goldRain: 'gold', hoarder: 'gold', alchemist: 'gold', corona: 'gold',
   evenKeel: 'wine', oddity: 'wine', gambler: 'wine',
 };
 

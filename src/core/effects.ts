@@ -44,6 +44,8 @@ export type CellFate = 'fades' | 'stays' | 'shattered' | 'consumed';
 export interface PlacedCtx extends BaseCtx {
   card: Card;
   cell: number;
+  /** Карта, выложенная на этом ходу (для cellFate). */
+  placed?: boolean;
   /** Клетка в мифе этого хода (для `cellFate`). */
   myth?: boolean;
 }

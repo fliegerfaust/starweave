@@ -78,6 +78,7 @@ export class Hud {
   private readonly bar: HTMLElement;
   private readonly moves: HTMLElement;
   private readonly burns: HTMLElement;
+  private readonly burnsStat: HTMLElement;
   private readonly omens: HTMLElement;
   private readonly trophies: HTMLElement;
   private readonly peek: HTMLElement;
@@ -161,7 +162,7 @@ export class Hud {
       h('div.hud-row.mid', null, [
         h('div.hud-score-wrap', null, [h('div.row.baseline', null, [this.score, this.target]), h('div.hud-bar', null, this.bar)]),
         h('div.stat', null, [this.moves, h('div.stat-label', null, t('night.moves'))]),
-        h('div.stat', null, [this.burns, h('div.stat-label', null, t('night.burns'))]),
+        (this.burnsStat = h('div.stat', null, [this.burns, h('div.stat-label', null, t('night.burns'))])),
       ]),
       h('div.hud-row.omens', null, [this.omens, this.trophies, this.gold]),
     ]), (this.combos = h('div.hud-combos', { attrs: { 'aria-hidden': 'true' } }))]);
@@ -567,8 +568,29 @@ export class Hud {
   }
 
   private bonusBurnMode = false;
+  private burnHidden = false;
+
+  /**
+   * Режим 1-й ночи онбординга (ONB.3): скрывает сжигание и пустые слоты Знамений через
+   * `visibility: hidden` (`.hud-ghost`), сохраняя геометрию сетки ровно с точностью до 0 px.
+   */
+  setOnboardingMode(hideBurn: boolean, hideEmptyOmens: boolean): void {
+    this.burnHidden = hideBurn;
+    this.burnsStat.classList.toggle('hud-ghost', hideBurn);
+    this.burnsStat.setAttribute('aria-hidden', String(hideBurn));
+    this.burnBtn.classList.toggle('hud-ghost', hideBurn);
+    this.burnBtn.setAttribute('aria-hidden', String(hideBurn));
+    this.burnBtn.tabIndex = hideBurn ? -1 : 0;
+    if (hideBurn) this.burnBtn.disabled = true;
+    this.omens.classList.toggle('hud-ghost', hideEmptyOmens);
+    this.omens.setAttribute('aria-hidden', String(hideEmptyOmens));
+  }
 
   setBurnEnabled(enabled: boolean): void {
+    if (this.burnHidden) {
+      this.burnBtn.disabled = true;
+      return;
+    }
     if (this.bonusBurnMode) {
       this.burnBtn.disabled = false;
       return;
@@ -595,7 +617,7 @@ export class Hud {
   /** Карту тащат: «Сжечь» становится целью броска (ready) или карта уже над ней (hover). */
   setBurnDrop(state: 'ready' | 'hover' | null): void {
     // Защита от мисклика (UX-ревью MN.5): при 0 сжиганий drag-and-drop не запускает ролик/билет
-    if (this.bonusBurnMode) {
+    if (this.bonusBurnMode || this.burnHidden) {
       this.burnBtn.classList.remove('drop-ready', 'drop-hover');
       return;
     }

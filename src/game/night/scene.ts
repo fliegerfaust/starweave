@@ -1,4 +1,4 @@
-import type { Card, GameEvent, RunState } from '@/core/types';
+import type { Card, GameEvent, RunState, Suit } from '@/core/types';
 import type { Entity } from '@/engine/ecs';
 import type { Hud } from '@/ui/hud';
 import { CardView, Transform } from '../components';
@@ -9,6 +9,7 @@ import { Forecast } from './forecast';
 import { GoalSky, goalVariant } from './goal-sky';
 import { SceneInput } from './input';
 import { Presenter } from './presenter';
+import type { SparkKind } from './spark';
 
 /**
  * Ограничение ходов для обучения: какую карту и куда можно положить, можно ли
@@ -36,6 +37,8 @@ export interface SceneHooks {
   wide?: boolean;
   /** Яркая вспышка созвездия (CQ.6, `brightFlare`): волны света по небу и быстрый подсчёт. */
   flare?: boolean;
+  /** Подсказывать «Умной искрой» 1–2 карты в линии для первых забегов (ONB.2). */
+  sparks?: boolean;
 }
 
 export interface CellState {
@@ -60,6 +63,13 @@ export interface CellState {
   forecastWeak: boolean;
   /** Карта руки, которая даст прогноз (когда карта не выбрана). */
   forecastCard: Card | null;
+  /** «Умная искра» (ONB.2): подсказка совпадений на 1–2 картах линии. */
+  spark: number;
+  sparkAnim: number;
+  sparkKind: SparkKind;
+  sparkRank: number;
+  sparkSuit: Suit | null;
+  sparkMatches: number[];
 }
 
 type Rect = { x: number; y: number; w: number; h: number };
@@ -91,6 +101,7 @@ export class NightScene {
   readonly forecast: Forecast;
   /** Цель на сцене (GO.3): созвездие ночи или Затмение, которое отвечает на счёт. */
   goalSky: GoalSky | null = null;
+  readonly sparksEnabled: boolean;
   private destroyed = false;
   private readonly unsubscribers: (() => void)[] = [];
 
@@ -100,6 +111,7 @@ export class NightScene {
     readonly hud: Hud,
     readonly hooks: SceneHooks,
   ) {
+    this.sparksEnabled = !!hooks.sparks;
     this.view = new BoardView(this);
     this.input = new SceneInput(this);
     this.forecast = new Forecast(this);
@@ -256,6 +268,10 @@ export class NightScene {
       c.forecast = [];
       c.forecastCard = null;
       c.closesAnim = 0;
+      c.spark = 0;
+      c.sparkAnim = 0;
+      c.sparkKind = 'none';
+      c.sparkMatches.length = 0;
     }
     this.forecast.hideMythHint();
     for (const c of this.cells) void this.svc.tweens.to(c, { avail: 0, ignite: 0 }, { duration: 0.15 });

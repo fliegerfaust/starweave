@@ -477,7 +477,8 @@ html.android :is(.hud-score-wrap.tut-goal, .coach-ring.on) { animation: none; }
 .stat-label { font: 800 9.5px/1 var(--font-body); color: var(--ink-faint, #8a85b8); text-transform: uppercase; letter-spacing: 0.08em; }
 .stat-value { font: 800 22px/1 var(--font-body); font-variant-numeric: tabular-nums; }
 .stat-value.low { color: var(--danger); text-shadow: 0 0 10px rgb(var(--danger-rgb) / 0.6); }
-.hud-row.omens { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hud-row.omens { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 36px; }
+.hud-ghost { visibility: hidden; opacity: 0; pointer-events: none; }
 
 .hud-omens { display: flex; gap: 8px; min-width: 0; }
 .omen-slot {
@@ -1241,6 +1242,10 @@ html.calm .owned-omen.give .omen-slot { animation: none; box-shadow: 0 0 0 2px r
 
 /* Пакет — сцена «Выбери одно» */
 .pack-scene .ware-list { width: 100%; }
+.pack-scene .scene-mid { scrollbar-gutter: stable; }
+.starter-mentor { width: 100%; padding: 2px 4px 6px; }
+.starter-mentor .mentor-say { justify-content: center; }
+.starter-mentor-say { margin: 0; font: 500 13.5px/1.35 var(--font-body); color: var(--ink-dim); text-wrap: pretty; }
 
 /* ПК: собранный блок по центру экрана, без пустого поля; кнопки — сразу под содержимым */
 @media (min-width: 900px) and (min-height: 600px) {
@@ -2171,7 +2176,7 @@ body.pc-wide:is(:has(.calc.show), :has(.coach:not(.out))) .hud-combos { opacity:
 /* В обучении колонка — пузыря подсказки: созвездия не показываем */
 .hud-combos.off { display: none !important; }
 /* Подсказки забега и пузырь обучения — под табло, по его ширине; текст растёт вместе с ним */
-body.pc-wide.landscape .coach:not([data-step="shop"], [data-step="boss"], [data-step="routes"]) {
+body.pc-wide.landscape .coach:not([data-step="shop"], [data-step="shopSimple"], [data-step="shopSimpleLook"], [data-step="boss"], [data-step="routes"]) {
   left: calc(var(--hud-left) * var(--ui-k, 1));
   width: calc(324px * var(--ui-k, 1));
   bottom: calc((var(--actions-bottom) + 58px) * var(--ui-k, 1));
@@ -2190,9 +2195,14 @@ body.pc-wide .tut-actions .tut-next { font-size: calc(14.5px * var(--ui-k, 1)); 
 /* Ландшафт: подсказка в левой колонке, между HUD и кнопками — не на небе и не на руке */
 body.landscape .coach { left: calc(12px + var(--safe-left)); right: auto; transform: none; width: 280px; bottom: calc(72px + var(--safe-bottom)); animation-name: fade-in; }
 /* Вне ночи в ландшафте и на ПК плашка — по центру (Обсерватория, карта главы, развилка) */
-body.landscape .coach:is([data-step="shop"], [data-step="boss"], [data-step="routes"]) { left: 50%; transform: translateX(-50%); width: min(360px, calc(100vw - 32px)); }
+body.landscape .coach:is([data-step="shop"], [data-step="shopSimple"], [data-step="shopSimpleLook"], [data-step="boss"], [data-step="routes"]) { left: 50%; transform: translateX(-50%); width: min(360px, calc(100vw - 32px)); }
 @media (max-height: 520px) {
   .btn { min-height: 40px; }
+  .coach:is([data-step="shop"], [data-step="shopSimple"], [data-step="shopSimpleLook"]) { padding: 6px 12px 2px; gap: 2px; }
+  .coach:is([data-step="shop"], [data-step="shopSimple"], [data-step="shopSimpleLook"]) .mentor { width: 38px; height: 38px; }
+  .coach:is([data-step="shop"], [data-step="shopSimple"], [data-step="shopSimpleLook"]) .mentor canvas { width: 38px !important; height: 38px !important; }
+  .coach:is([data-step="shop"], [data-step="shopSimple"], [data-step="shopSimpleLook"]) .mentor-name { display: none; }
+  .coach:is([data-step="shop"], [data-step="shopSimple"], [data-step="shopSimpleLook"]) .coach-ok { min-height: 30px; }
 }
 
 /* ─── Тип Знамения ────────────────────────────────────────────────────── */
@@ -2400,9 +2410,8 @@ html.calm .hud-score-wrap.tut-goal { animation: none; }
 
 .omen-slot.draggable { cursor: grab; border-radius: 50%; background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px var(--line); }
 body.scoring :is(.coach, .coach-ring, .coach-thread) { opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+#ui:has(.discovery:not(.out), .toast:not(.out)) :is(.coach, .coach-ring, .coach-thread) { opacity: 0; pointer-events: none; transition: opacity 0.15s; }
 
-.hud-omens.none { display: none; }
-/* Невысокие экраны: рама компактнее, чтобы небо и рука остались крупными */
 @media (max-height: 700px) {
   .hud { padding-top: calc(4px + var(--safe-top)); }
   .hud-frame { gap: 7px; padding: 8px 10px 9px; }
@@ -2410,6 +2419,7 @@ body.scoring :is(.coach, .coach-ring, .coach-thread) { opacity: 0; pointer-event
   .hud .icon-btn.medal { width: 36px; height: 36px; }
   .hud-score { font-size: 28px; }
   .stat-value { font-size: 20px; }
+  .hud-row.omens { min-height: 32px; }
   .omen-slot { width: 32px; height: 32px; }
   .omen-slot canvas { width: 30px !important; height: 30px !important; }
   .actions { bottom: calc(6px + var(--safe-bottom)); }
@@ -3941,7 +3951,8 @@ body.landscape .sky-hero p { margin: 0; max-width: 32ch; font-size: 13.5px; colo
 .trophy-scene { position: fixed; inset: 0 0 auto; height: var(--app-h, 100%); pointer-events: auto; }
 .ts-veil { position: absolute; inset: 0; background: radial-gradient(70% 55% at 50% 45%, rgb(8 7 26 / 0.82), rgb(5 6 26 / 0.94)), linear-gradient(180deg, transparent 60%, rgb(5 6 26 / 0.9)); opacity: 0; transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1); }
 .ts-veil.on { opacity: 1; }
-body.trophy-yield .actions { opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
+body.trophy-yield .actions { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s ease; }
+body.trophy-yield .actions * { pointer-events: none !important; }
 .ts-field { position: absolute; display: grid; place-items: center; }
 .ts-field.center { inset: 0 16px 140px; }
 .ts-medal { position: relative; display: grid; place-items: center; perspective: 700px; }

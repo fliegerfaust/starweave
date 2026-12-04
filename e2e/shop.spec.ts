@@ -191,9 +191,10 @@ test('после Яркой ночи: дар, затем бесплатное З
       Object.assign(app.profile, { tutorialDone: true, runs: 12 });
       app.runs.startRun('classic', false, 0, 4242);
       await new Promise((r) => setTimeout(r, 300));
-      type Run = { unlocks: { routes: boolean; wonders: boolean }; chapter: { nodes: { route: string }[] }; phase: string; reward: unknown; night: unknown };
+      type Run = { unlocks: { routes: boolean; wonders: boolean; gift: boolean }; chapter: { nodes: { route: string }[] }; phase: string; reward: unknown; night: unknown };
       const run = app.run as never as Run;
       run.unlocks.routes = true;
+      run.unlocks.gift = true;
       run.unlocks.wonders = false;
       run.chapter = planChapter(run as never) as never;
       chooseRoute(run as never, run.chapter.nodes.findIndex((n) => n.route === 'bright'));

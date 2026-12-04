@@ -22,7 +22,7 @@ type Opener = (focus: string, done: () => void) => void;
 let opener: Opener | null = null;
 /** Коллекция открыта с баннера: очередь ждёт, пока её закроют. */
 let held = false;
-const SHOW_MS = 2600;
+const SHOW_MS = 2000;
 /** Новый миф — рисунок и строка легенды, читают чуть дольше созвездия. */
 const MYTH_MS = 3400;
 /** Открытие Развилок читают дольше: картинка и фраза. */
@@ -112,11 +112,12 @@ function openFind(focus: string, onShow?: () => void): void {
 function dismiss(onShow?: () => void): void {
   window.clearTimeout(timer);
   const el = current;
-  current = null;
-  if (!el) return;
+  if (!el || el.classList.contains('out')) return;
   el.classList.add('out');
   window.setTimeout(() => {
     el.remove();
+    if (current !== el) return;
+    current = null;
     next(onShow);
   }, OUT_MS);
 }

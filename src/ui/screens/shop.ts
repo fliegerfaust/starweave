@@ -6,7 +6,7 @@ import { ritualDef } from '@/core/content/rituals';
 import { misorderedOmens } from '@/core/omen-order';
 import { currentChoice, type Choice } from '@/core/choices';
 import type { Command } from '@/core/commands';
-import { banishServicePrice, canFreeReroll, omenSlots, resonanceApart, resonanceAt, ritualMaxTargets, sellPrice } from '@/core/shop';
+import { banishServicePrice, canFreeReroll, isOnboardingShop, omenSlots, resonanceApart, resonanceAt, ritualMaxTargets, sellPrice } from '@/core/shop';
 import { canRerollGift } from '@/core/choices';
 import { resonanceOf } from '@/core/content/resonance';
 import type { Card, RunState, ShopItem } from '@/core/types';
@@ -20,7 +20,7 @@ import { showChoice } from '../choice';
 import { showGift } from '../gift';
 import { showTrophyScene } from '../trophy-scene';
 import { playResonance } from '../resonance-scene';
-import { layoutCoach } from '../tutorial';
+import { clearCoach, dismissCoach, layoutCoach } from '../tutorial';
 import { button, confirmDialog, hideTooltip, modal, withCoin } from '../widgets';
 import { makeReorderable } from '../reorder';
 import { rich } from '../rich';
@@ -71,12 +71,16 @@ export class ShopScreen implements Screen {
   }
 
   unmount(): void {
+    clearCoach();
     this.el.remove();
   }
 
   private act(cmd: Command, sound: 'coin' | 'click' = 'coin', onSuccess?: () => void): false {
     if (this.app.runs.shopAction(cmd)) {
       onSuccess?.();
+      if (cmd.c === 'buyOmen' || cmd.c === 'buyItem' || cmd.c === 'buyPack') {
+        dismissCoach('shopSimple', 'shopSimpleLook');
+      }
       if (sound === 'coin') this.app.svc.audio.coin();
       this.render();
       // Экран пересобран — подсказка первых забегов переставляется к своей цели
@@ -521,11 +525,13 @@ export class ShopScreen implements Screen {
     const run = this.run;
     const price = banishServicePrice(run);
     const used = !!run.shop?.banishUsed;
-    const banish = h('button.ware-light', {
-      type: 'button',
-      disabled: used || price === null || run.gold < (price ?? 0),
-      onclick: () => this.pickTargets('banish', (ids) => this.withRitualResult('banish', () => this.act({ c: 'banish', card: ids[0]! }, 'coin', () => track('shop_banish', { ante: run.ante }))), undefined, 1, { name: t('shop.banishTitle'), desc: t('shop.banishDesc') }),
-    }, [icon('cut'), used ? t('shop.banishUsed') : withCoin(t('shop.banish', { n: price ?? '—' }))]);
+    const banish = isOnboardingShop(run)
+      ? null
+      : h('button.ware-light', {
+          type: 'button',
+          disabled: used || price === null || run.gold < (price ?? 0),
+          onclick: () => this.pickTargets('banish', (ids) => this.withRitualResult('banish', () => this.act({ c: 'banish', card: ids[0]! }, 'coin', () => track('shop_banish', { ante: run.ante }))), undefined, 1, { name: t('shop.banishTitle'), desc: t('shop.banishDesc') }),
+        }, [icon('cut'), used ? t('shop.banishUsed') : withCoin(t('shop.banish', { n: price ?? '—' }))]);
     return h('section.shop-section.shop-deck', null, [
       h('div.shop-label-row', null, [h('h2.shop-label', null, t('night.deck')), h('span.shop-count', null, String(run.deck.length))]),
       h('div.ware-lights', null, [h('button.ware-light', { type: 'button', onclick: () => showDeck(run) }, [icon('deck'), t('shop.viewDeck')]), banish]),

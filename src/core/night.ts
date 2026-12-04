@@ -1,4 +1,5 @@
 import { GENTLE_NIGHT, MOVES_PER_GOLD } from './content/balance';
+import { ONBOARDING_NIGHT, setupOnboardingNight } from './content/onboarding';
 import { evaluateCombo } from './combos';
 import { runNightReward } from './content/stakes';
 import { cloneCard } from './deck';
@@ -121,7 +122,16 @@ export function startNight(run: RunState): GameEvent[] {
 
   const events: GameEvent[] = [{ t: 'nightStart', kind, bossId, target: night.target, sealed: sealedCells }];
   for (const fx of activeEffects(run, night)) fx.hooks.onNightStart?.(baseCtx(run, night, fx.data));
-  drawTo(run, night, rules.handSize, events);
+  if (plan.onboarding) {
+    night.onboarding = true;
+    const { gridCards, hand, drawPile } = setupOnboardingNight(run);
+    for (const { cell, card } of gridCards) night.grid[cell] = card;
+    night.hand = hand;
+    night.drawPile = drawPile;
+    events.push({ t: 'draw', cards: [...hand] });
+  } else {
+    drawTo(run, night, rules.handSize, events);
+  }
   return events;
 }
 
@@ -240,7 +250,7 @@ function cellFate(turn: Turn, card: Card, cell: number): CellFate {
   if (own) return own;
   const myth = turn.score!.myths.some((m) => m.cells.includes(cell));
   for (const fx of turn.effects) {
-    const fate = fx.hooks.cellFate?.({ ...baseCtx(run, night, fx.data), card, cell, myth });
+    const fate = fx.hooks.cellFate?.({ ...baseCtx(run, night, fx.data), card, cell, myth, placed: cell === turn.cell });
     if (fate) return fate;
   }
   return turn.score!.shattered.includes(card.id) ? 'shattered' : 'fades';
@@ -370,11 +380,15 @@ function finishNight(run: RunState, won: boolean, events: GameEvent[], reason: '
     return;
   }
   run.stats.nightsWon += 1;
-  const base = runNightReward(run, night.kind);
-  const moves = Math.floor(night.movesLeft / MOVES_PER_GOLD);
-  const burns = night.burnsLeft;
-  const interest = Math.min(Math.floor(run.gold / night.rules.interestStep), night.rules.interestCap);
-  run.reward = { base, moves, burns, interest, total: base + moves + burns + interest };
+  if (night.onboarding) {
+    run.reward = { base: ONBOARDING_NIGHT.rewardGold, moves: 0, burns: 0, interest: 0, total: ONBOARDING_NIGHT.rewardGold };
+  } else {
+    const base = runNightReward(run, night.kind);
+    const moves = Math.floor(night.movesLeft / MOVES_PER_GOLD);
+    const burns = night.burnsLeft;
+    const interest = run.onboarding && run.ante === 1 ? 0 : Math.min(Math.floor(run.gold / night.rules.interestStep), night.rules.interestCap);
+    run.reward = { base, moves, burns, interest, total: base + moves + burns + interest };
+  }
   run.phase = 'reward';
   events.push({ t: 'nightWon' });
 }

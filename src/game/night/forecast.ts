@@ -5,8 +5,10 @@ import { buildLines, closingLines } from '@/core/grid';
 import { mythsOn, nearMyths } from '@/core/myths';
 import { mythHintLayer, type MythHintState } from './figures';
 import { t } from '@/i18n';
+import type { Line } from '@/core/types';
 import { previewPlacement, type PlacementPreview } from './preview';
 import type { CellState, NightScene } from './scene';
+import { analyzeSparks, type CellSpark } from './spark';
 
 /** Подписи прогноза в клетке: кегль, ширина стрелки и строки с замеренной шириной. */
 interface ForecastLayout {
@@ -27,6 +29,8 @@ export class Forecast {
   preview: PlacementPreview | null = null;
   private previewKey = '';
   private forecastCache = new Map<string, PlacementPreview | null>();
+  private sparkCache = new Map<number, CellSpark[]>();
+  private cachedLines: Line[] = [];
   private forecastState = '';
   private forecastSeed = 0;
 
@@ -94,31 +98,49 @@ export class Forecast {
   refreshClosers(): void {
     const n = this.scene.night;
     const lines = buildLines(n.rules);
+    this.cachedLines = lines;
     // Миф первым: клетку, которую ждёт миф, показывает его подсказка, без рамки и подписи линии
     this.refreshMythHint();
     this.scene.cells.forEach((state, cell) => {
       const closes = closingLines(lines, n.grid, n.sealed, cell).length;
       state.closes = closes;
-      const shown = closes > 0 && !this.off && !this.mythCells.has(cell);
+      const shown = n.result === 'playing' && closes > 0 && !this.off && !this.mythCells.has(cell);
       void this.scene.svc.tweens.to(state, { closesAnim: shown ? 1 : 0 }, { duration: 0.3 });
     });
     this.refreshForecast();
+  }
+
+  private syncStateKey(): void {
+    const n = this.scene.night;
+    const state = `${n.placements}|${n.burnsLeft}|${n.hand.map((c) => c.id).join(',')}|${n.grid.map((c) => c?.id ?? '').join(',')}`;
+    if (state !== this.forecastState) {
+      this.forecastState = state;
+      this.forecastCache.clear();
+      this.sparkCache.clear();
+      this.forecastSeed = (Math.random() * 2 ** 32) >>> 0;
+    }
   }
 
   /** Прогнозы клеток на текущее состояние ночи: выбор карты не пересчитывает их заново. */
   private cachedPreview(handIndex: number, cell: number): PlacementPreview | null {
     // Новое состояние неба или руки — сбросить кэш; свой сид на состояние, чтобы случайные
     // Знамения не меняли подсказку от выбора к выбору
-    const n = this.scene.night;
-    const state = `${n.placements}|${n.burnsLeft}|${n.hand.map((c) => c.id).join(',')}|${n.grid.map((c) => c?.id ?? '').join(',')}`;
-    if (state !== this.forecastState) {
-      this.forecastState = state;
-      this.forecastCache.clear();
-      this.forecastSeed = (Math.random() * 2 ** 32) >>> 0;
-    }
+    this.syncStateKey();
     const key = `${handIndex}:${cell}`;
     if (!this.forecastCache.has(key)) this.forecastCache.set(key, previewPlacement(this.scene.run, handIndex, cell, this.forecastSeed));
     return this.forecastCache.get(key)!;
+  }
+
+  private cachedSparks(handIndex: number): CellSpark[] {
+    this.syncStateKey();
+    let cached = this.sparkCache.get(handIndex);
+    if (!cached) {
+      const lines = this.cachedLines.length ? this.cachedLines : buildLines(this.scene.night.rules);
+      cached = [];
+      analyzeSparks(this.scene.night, lines, handIndex, cached);
+      this.sparkCache.set(handIndex, cached);
+    }
+    return cached;
   }
 
   /**
@@ -129,11 +151,30 @@ export class Forecast {
   refreshForecast(): void {
     const n = this.scene.night;
     const picked = this.scene.selected;
+    const sparks =
+      this.scene.sparksEnabled && picked !== null && !this.off && !n.rules.hideRanks && n.result === 'playing'
+        ? this.cachedSparks(picked)
+        : null;
     for (const [cell, state] of this.scene.cells.entries()) {
       state.forecast = [];
       state.forecastPicked = picked !== null;
       state.forecastWeak = false;
       state.forecastCard = null;
+      const sp = sparks?.[cell];
+      const showSpark = !!sp && sp.strength > 0 && state.closes === 0 && !this.mythCells.has(cell);
+      if (showSpark) {
+        state.spark = sp.strength;
+        state.sparkKind = sp.kind;
+        state.sparkRank = sp.rank;
+        state.sparkSuit = sp.suit;
+        state.sparkMatches = sp.matchCells;
+        void this.scene.svc.tweens.to(state, { sparkAnim: sp.strength }, { duration: 0.22 });
+      } else {
+        state.spark = 0;
+        state.sparkKind = 'none';
+        state.sparkMatches = [];
+        void this.scene.svc.tweens.to(state, { sparkAnim: 0 }, { duration: 0.16 });
+      }
       if (state.closes === 0 || n.rules.hideRanks || n.result !== 'playing' || this.off || this.mythCells.has(cell)) continue;
       const indices = picked !== null ? [picked] : n.hand.map((_, i) => i);
       let best: PlacementPreview | null = null;

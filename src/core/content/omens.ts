@@ -223,6 +223,24 @@ export const OMEN_LIST: OmenDef[] = [
     },
   },
   {
+    id: 'beacon',
+    rarity: 2,
+    price: 7,
+    kind: 'rule',
+    cellFate(ctx) {
+      return ctx.placed ? 'stays' : undefined;
+    },
+  },
+  {
+    id: 'goldRain',
+    rarity: 2,
+    price: 7,
+    kind: 'gold',
+    onLineScored(ctx) {
+      ctx.gold(1);
+    },
+  },
+  {
     id: 'cornerstone',
     rarity: 2,
     price: 7,
@@ -302,7 +320,7 @@ export const OMEN_LIST: OmenDef[] = [
     price: 6,
     kind: 'gold',
     onLineScored(ctx) {
-      if (strength(ctx.combo) >= strength('straight')) ctx.gold(1);
+      if (strength(ctx.combo) >= strength('straight')) ctx.gold(2);
     },
   },
   {
